@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "視線が合い続ける絵画",
+  title: "藝座美術館 | Gazer's Museum",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
