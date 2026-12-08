@@ -42,3 +42,8 @@ export const paintings: Painting[] = [monaLisa as Painting];
 export function findPainting(id: string | null): Painting {
   return paintings.find((p) => p.id === id) ?? paintings[0];
 }
+
+// ひび割れの凹凸の法線マップ（tools/paintings/make_craquelure_normal.py が書き出す）
+export function craquelureNormalFile(painting: Painting): string {
+  return `/paintings/${painting.id}/craquelure-normal.png`;
+}

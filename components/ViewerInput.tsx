@@ -8,7 +8,13 @@ import { useViewerStore } from "@/stores/viewer";
 
 // 見ている人の位置の入力。カメラ（顔のトラッキング）か、マウスの位置で代用する。
 // 入口の画面は段階 6 で作り込む。いまは試作用の最小限
-export default function ViewerInput({ debug }: { debug: boolean }) {
+export default function ViewerInput({
+  debug,
+  hideButtons = false,
+}: {
+  debug: boolean;
+  hideButtons?: boolean;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const trackerRef = useRef<FaceTracker | null>(null);
   const source = useViewerStore((state) => state.source);
@@ -110,7 +116,7 @@ export default function ViewerInput({ debug }: { debug: boolean }) {
         muted
         playsInline
       />
-      {source === "none" && (
+      {source === "none" && !hideButtons && (
         <div className="fixed inset-x-0 bottom-10 flex justify-center gap-3">
           <button
             type="button"

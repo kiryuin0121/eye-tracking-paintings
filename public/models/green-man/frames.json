@@ -1,0 +1,26 @@
+{
+  "scaleCmPerUnit": 2.8890000000000002,
+  "frames": [
+    {
+      "id": "mona-lisa",
+      "file": "/models/green-man/frame-mona-lisa.glb",
+      "outerCm": {
+        "width": 85.27470397949219,
+        "height": 110.60470581054688
+      },
+      "sightCm": {
+        "width": 50.07,
+        "height": 75.4
+      },
+      "lipHeightCm": 1.5699999999999998,
+      "backZ": -2.5507540702819824,
+      "frontZ": 2.372000217437744,
+      "triangles": 177112,
+      "stretch": {
+        "horizontal": -0.17445482866043624,
+        "vertical": 0.22407879417225215
+      }
+    }
+  ],
+  "scanMedianLuminance": 0.13293
+}

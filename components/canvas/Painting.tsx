@@ -1,13 +1,25 @@
 "use client";
 
 import { useTexture } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useControls } from "leva";
-import { useMemo, useRef } from "react";
-import { SRGBColorSpace, type Texture, Vector3 } from "three/webgpu";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  NoColorSpace,
+  PMREMGenerator,
+  SRGBColorSpace,
+  type Texture,
+  Vector3,
+  type WebGPURenderer,
+} from "three/webgpu";
+import { createVarnishEnvironmentScene } from "@/lib/galleryEnvironment";
 import { type GazeMode, SpikeGaze } from "@/lib/gaze/spikeGaze";
-import type { Painting as PaintingData } from "@/lib/paintings";
+import {
+  craquelureNormalFile,
+  type Painting as PaintingData,
+} from "@/lib/paintings";
 import { createPaintingSurface } from "@/shaders/paintingSurface";
+import { varnishedPanelNodes } from "@/shaders/varnishedPanel";
 import { useDebugStore } from "@/stores/debug";
 import { useViewerStore, type Vec3 } from "@/stores/viewer";
 
@@ -30,7 +42,13 @@ const MODE_OPTIONS: Record<string, GazeMode> = {
 export default function Painting({
   painting,
   fixedLid = null,
+  frameLip = null,
 }: {
+  // 額縁の内側の縁（絵の見える範囲と、縁の頂の高さ）。縁が絵に落とす影に使う
+  frameLip?: {
+    sightCm: { width: number; height: number };
+    heightCm: number;
+  } | null;
   painting: PaintingData;
   // まぶたの開き具合を固定する（?lid=）。見た目の確認用
   fixedLid?: number | null;
@@ -45,6 +63,43 @@ export default function Painting({
   const surface = useMemo(
     () => createPaintingSurface(baseMap, eyeMap, painting),
     [baseMap, eyeMap, painting],
+  );
+
+  // 絵の表面（ニスの艶、ひび割れの凹凸、板の反り）。shaders/varnishedPanel.ts
+  const craquelureMap = useTexture(
+    craquelureNormalFile(painting),
+    (texture) => {
+      texture.colorSpace = NoColorSpace;
+      texture.anisotropy = 8;
+    },
+  );
+  // ニスの層だけが映す展示室（lib/galleryEnvironment.ts）。斜めから見たときの鈍い艶になる
+  const gl = useThree((state) => state.gl) as unknown as WebGPURenderer;
+  const [varnishEnvironment, setVarnishEnvironment] = useState<Texture | null>(
+    null,
+  );
+  useEffect(() => {
+    const pmrem = new PMREMGenerator(gl);
+    const environment = pmrem.fromScene(
+      createVarnishEnvironmentScene(),
+      0.02,
+    ).texture;
+    setVarnishEnvironment(environment);
+    return () => {
+      setVarnishEnvironment(null);
+      environment.dispose();
+      pmrem.dispose();
+    };
+  }, [gl]);
+
+  const finish = useMemo(
+    () =>
+      varnishedPanelNodes(
+        { craquelure: craquelureMap, environment: varnishEnvironment },
+        painting.physicalSizeCm,
+        frameLip,
+      ),
+    [craquelureMap, varnishEnvironment, painting.physicalSizeCm, frameLip],
   );
 
   const settings = useControls("視線（段階 1 の試作）", {
@@ -146,9 +201,20 @@ export default function Painting({
   const { width, height } = painting.physicalSizeCm;
 
   return (
-    <mesh>
+    // 光を受ける絵。絵の具の層の上に、透明なニスの層（クリアコート）を重ねる
+    <mesh receiveShadow>
       <planeGeometry args={[width, height]} />
-      <meshBasicNodeMaterial colorNode={surface.colorNode} />
+      <meshPhysicalNodeMaterial
+        // ニスの環境は後から届く。ノードを差し替えても材質は作り直されないので、届いたら材質ごと作り直す
+        key={varnishEnvironment?.uuid ?? "no-varnish-environment"}
+        colorNode={surface.colorNode.mul(finish.lipShade)}
+        normalNode={finish.normalNode}
+        roughnessNode={finish.roughnessNode}
+        emissiveNode={finish.sheenNode}
+        clearcoat={1}
+        clearcoatRoughnessNode={finish.clearcoatRoughnessNode}
+        clearcoatNormalNode={finish.clearcoatNormalNode}
+      />
     </mesh>
   );
 }

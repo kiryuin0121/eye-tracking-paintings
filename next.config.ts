@@ -10,6 +10,8 @@ const lanAddresses = Object.values(networkInterfaces())
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: lanAddresses,
+  // 開発用の表示を隠す（批評用のスクリーンショットに写り込むため）。エラー時は表示される
+  devIndicators: false,
   cacheComponents: true,
   partialPrefetching: true,
   transpilePackages: ["three"],
