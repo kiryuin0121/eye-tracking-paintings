@@ -42,3 +42,8 @@ next-env.d.ts
 
 # texture originals (kept locally)
 /assets-src/
+
+# reference photos by third parties (keep local only)
+/docs/references/*.jpg
+/docs/references/*.webp
+/docs/references/*.png

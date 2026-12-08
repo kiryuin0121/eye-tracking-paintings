@@ -1,0 +1,29 @@
+{
+  "id": "mona-lisa",
+  "title": "モナ・リザ",
+  "artist": "レオナルド・ダ・ヴィンチ",
+  "source": {
+    "url": "https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg",
+    "license": "Public domain"
+  },
+  "physicalSizeCm": {
+    "width": 51.67,
+    "height": 77
+  },
+  "base": {
+    "file": "/paintings/mona-lisa/base.webp",
+    "width": 1374,
+    "height": 2048
+  },
+  "eyeRegion": {
+    "file": "/paintings/mona-lisa/eyes.webp",
+    "width": 1500,
+    "height": 500,
+    "rect": {
+      "x": 0.36101083032490977,
+      "y": 0.21065853220886416,
+      "width": 0.20056157240272765,
+      "height": 0.04485914229319935
+    }
+  }
+}

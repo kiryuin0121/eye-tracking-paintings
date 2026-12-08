@@ -1,0 +1,2 @@
+# 改行コードを LF にそろえる（Biome が LF を前提にしているため）
+* text=auto eol=lf
