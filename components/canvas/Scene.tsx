@@ -9,6 +9,7 @@ import {
 } from "@react-three/fiber";
 import { Suspense, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three/webgpu";
+import ViewerInput from "@/components/ViewerInput";
 import { findPainting } from "@/lib/paintings";
 import { readParams } from "@/lib/params";
 import { useDebugStore } from "@/stores/debug";
@@ -104,10 +105,11 @@ export default function Scene() {
           height={painting.physicalSizeCm.height}
         />
         <Suspense fallback={null}>
-          <Painting painting={painting} />
+          <Painting painting={painting} fixedLid={params.lid} />
         </Suspense>
         {params.debug && <DebugProbe />}
       </Canvas>
+      <ViewerInput debug={params.debug} />
       {params.debug && <DebugHud />}
     </>
   );

@@ -7,7 +7,16 @@ export type Params = {
   forceWebGL: boolean;
   // 描画の方式と fps を画面の隅に出す（?debug）
   debug: boolean;
+  // まぶたの開き具合を固定する（?lid=0.5。1 = 開いている、0 = 閉じている）
+  lid: number | null;
 };
+
+function readNumber(query: URLSearchParams, key: string): number | null {
+  const raw = query.get(key);
+  if (raw === null) return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
 
 export function readParams(): Params {
   const query = new URLSearchParams(window.location.search);
@@ -15,5 +24,6 @@ export function readParams(): Params {
     painting: query.get("painting"),
     forceWebGL: query.has("webgl"),
     debug: query.has("debug"),
+    lid: readNumber(query, "lid"),
   };
 }

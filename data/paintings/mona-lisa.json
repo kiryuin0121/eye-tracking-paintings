@@ -10,6 +10,37 @@
     "width": 51.67,
     "height": 77
   },
+  "pxPerCm": 144.753,
+  "eyes": [
+    {
+      "side": "imageLeft",
+      "iris": {
+        "x": 330,
+        "y": 240,
+        "radius": 78
+      },
+      "opening": {
+        "x": 290,
+        "y": 235,
+        "radiusX": 165,
+        "radiusY": 55
+      }
+    },
+    {
+      "side": "imageRight",
+      "iris": {
+        "x": 1080,
+        "y": 238,
+        "radius": 78
+      },
+      "opening": {
+        "x": 1050,
+        "y": 235,
+        "radiusX": 200,
+        "radiusY": 58
+      }
+    }
+  ],
   "base": {
     "file": "/paintings/mona-lisa/base.webp",
     "width": 1374,

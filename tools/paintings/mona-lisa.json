@@ -9,5 +9,17 @@
   },
   "physicalHeightCm": 77,
   "base": { "longSide": 2048, "quality": 88 },
-  "eyeRegion": { "x": 2700, "y": 2348, "width": 1500, "height": 500 }
+  "eyeRegion": { "x": 2700, "y": 2348, "width": 1500, "height": 500 },
+  "eyes": [
+    {
+      "side": "imageLeft",
+      "iris": { "x": 330, "y": 240, "radius": 78 },
+      "opening": { "x": 290, "y": 235, "radiusX": 165, "radiusY": 55 }
+    },
+    {
+      "side": "imageRight",
+      "iris": { "x": 1080, "y": 238, "radius": 78 },
+      "opening": { "x": 1050, "y": 235, "radiusX": 200, "radiusY": 58 }
+    }
+  ]
 }
