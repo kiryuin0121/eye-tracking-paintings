@@ -2,27 +2,38 @@ import type { Texture } from "three";
 import {
   abs,
   color,
+  cross,
+  dot,
   exp,
   Fn,
   float,
   floor,
   fract,
   hash,
+  If,
   length,
   max,
   min,
   mix,
-  mx_fractal_noise_float,
   normalize,
   normalMap,
+  normalWorldGeometry,
+  positionLocal,
+  positionWorld,
   smoothstep,
   step,
   texture,
-  uv,
   vec2,
   vec3,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
+import { noise4 } from "./noiseTexture";
+import {
+  litSurface,
+  type SpotUniforms,
+  spotDirection,
+  spotIrradiance,
+} from "./virtualLight";
 
 export type DamaskWallStyle = {
   // 地の色と、柄の色
@@ -33,6 +44,9 @@ export type DamaskWallStyle = {
   patternRoughness: number;
   // 柄の盛り上がりの強さ（法線マップの倍率）
   bump: number;
+  // 柄の形のマスクを反転する。元の版木の見本は、紙の 7 割を刷っていて、刷り残した細い地が模様に見える。
+  // 反転すると、刷った「花の形」の側が艶のある明るい柄、周りが艶消しの暗い地になる（参考画像の見え方）
+  invertMotif?: boolean;
 };
 
 export type DamaskWallTextures = {
@@ -45,23 +59,66 @@ export type DamaskWallTextures = {
   paperRoughness: Texture;
 };
 
+// 壁の上の長方形（壁の中心を原点とした cm）
+export type WallRect = {
+  center: [number, number];
+  width: number;
+  height: number;
+};
+
+// 長方形の物（台座、額縁）が光をさえぎって壁に落とす影: 長方形を光の向きにずらしたもの（cm）。
+// softness は縁のぼかしの幅、strength は影の濃さ（0〜1）
+export type RectShadow = {
+  offsetX: number;
+  offsetY: number;
+  softness: number;
+  strength: number;
+};
+
 export type DamaskWallLayout = {
-  // 壁の大きさ（cm）
-  sizeCm: { width: number; height: number };
+  // 壁の大きさ（cm）。部屋の角（壁どうし、床、天井と接する所）の、光の回り込みにくい暗がりに使う
+  bounds: { width: number; height: number };
   // 柄の 1 周期（cm）。ロールの幅も同じにする（柄合わせで貼るため）
   periodCm: { x: number; y: number };
   // 紙の質感の 1 周期（cm）
   paperPeriodCm: number;
-  // 台座の長方形（壁の中心を原点とした cm）。その周りに接している部分の暗がりを作る
-  panel: { width: number; height: number };
-  // 台座が壁に落とす影: 台座の長方形を光の向きにずらしたもの（cm）。softness は縁のぼかしの幅
-  panelShadow: {
-    offsetX: number;
-    offsetY: number;
-    softness: number;
-    strength: number;
+  // 目が動く作品の台座。周りに接している部分の暗がりと、壁に落とす影を作る（本物のスポットライトの影の代わり）
+  panels: (WallRect & { shadow: RectShadow })[];
+  // 焼き込みの光だまり: ダミーの絵を照らすスポットライト（shaders/virtualLight.ts）と、
+  // その光を額縁がさえぎって壁に落とす影
+  pools: { spot: SpotUniforms; frame: WallRect; shadow: RectShadow }[];
+  // 廻り縁より上のフリーズ: 柄の無い艶消しの面（壁の中心からの高さ、cm）。無ければ null
+  frieze: { fromY: number; color: string } | null;
+  // 天井際から壁をなでる光（ウォールウォッシャー）。壁の上端からの高さ方向の明るさの勾配と、柄の艶
+  wash: {
+    // 壁の上端（cm、壁の中心から）と、光源の壁からの距離（cm）
+    topY: number;
+    distance: number;
+    // 目の高さ（cm、壁の中心から）と、そこでの明るさ（放射照度）
+    eyeY: number;
+    irradiance: number;
+    // 上から下への弱まり方（1 = 線状の光源、1.5 = 点の光源）
+    falloff: number;
+    // 器具の間隔（cm）。天井際に扇形の明暗ができる
+    spacing: number;
+    color: string;
   };
 };
+
+// 長方形の内側で 1、外側で 0（縁を softness の幅でぼかす）
+function softRect(
+  cm: Node<"vec2">,
+  center: Node<"vec2">,
+  half: Node<"vec2">,
+  softness: number,
+) {
+  const outside = abs(cm.sub(center)).sub(half);
+  return float(1)
+    .sub(smoothstep(float(-softness), float(softness), outside.x))
+    .mul(
+      float(1).sub(smoothstep(float(-softness), float(softness), outside.y)),
+    );
+}
 
 // 接線空間の法線（-1〜1）を 2 つ重ねる（ホワイトアウト合成）
 const blendNormals = (a: Node<"vec3">, b: Node<"vec3">) =>
@@ -74,8 +131,8 @@ export function damaskWallNodes(
   layout: DamaskWallLayout,
   style: DamaskWallStyle,
 ) {
-  // 壁の上の位置（cm、壁の中心が原点）
-  const cm = uv().sub(0.5).mul(vec2(layout.sizeCm.width, layout.sizeCm.height));
+  // 壁の上の位置（cm、壁の中心が原点）。壁は xy 平面の形（平面、または入口の穴のある形）
+  const cm = positionLocal.xy;
 
   // ロール（縦長の紙）ごとの違い: 柄合わせのわずかな上下のずれと、明るさの差
   const roll = floor(cm.x.div(layout.periodCm.x));
@@ -87,7 +144,13 @@ export function damaskWallNodes(
   );
 
   const tile = texture(textures.tile, patternUv);
-  const coverage = tile.r;
+  // フリーズの範囲（1）では柄を刷らない
+  const plain: Node<"float"> = layout.frieze
+    ? step(float(layout.frieze.fromY), cm.y)
+    : float(0);
+  const coverage = (style.invertMotif ? tile.r.oneMinus() : tile.r).mul(
+    plain.oneMinus(),
+  );
   const density = tile.g;
 
   // 継ぎ目: ロールの端からの距離（cm）。紙の端は細く暗い線になり、わずかに浮く
@@ -98,59 +161,76 @@ export function damaskWallNodes(
   const seam = float(1).sub(smoothstep(0.0, 0.12, edgeDistance));
 
   // 大きな範囲のむら（紙の焼け、照り返しの差）と、壁のうねり
-  const mottle = mx_fractal_noise_float(vec3(cm.mul(0.012), 3.1)).mul(0.06);
-  const wave = vec2(
-    mx_fractal_noise_float(vec3(cm.mul(0.008), 7.7)),
-    mx_fractal_noise_float(vec3(cm.mul(0.008), 1.9)),
-  ).mul(0.018);
+  // ノイズは前もって計算したテクスチャから読む（shaders/noiseTexture.ts）
+  const mottle = noise4(cm.mul(0.012).add(vec2(3.1, 5.7))).z.mul(0.06);
+  const wave = noise4(cm.mul(0.008).add(vec2(7.7, 1.9))).zw.mul(0.018);
 
-  // 台座の周りの壁にできる、光の回り込みにくい暗がり（台座の長方形からの距離で作る）
-  const outside = max(
-    abs(cm).sub(vec2(layout.panel.width / 2, layout.panel.height / 2)),
-    vec2(0, 0),
-  );
-  const panelDistance = length(outside);
-  // 光は左上から当たるので、暗がりは下と右に寄せ、上と左はごく弱くする。幅は台座の厚み程度
-  const shadowSide = max(step(0, cm.x), step(cm.y, 0));
-  const contact = float(1).sub(
-    exp(panelDistance.div(-2.5)).mul(mix(float(0.1), float(0.35), shadowSide)),
-  );
-
-  // 台座が壁に落とす影。影の描画（シャドウマップ）だと幅一定の硬い帯になるので、
-  // 台座の長方形を光の向きにずらした形を、縁をぼかして計算する。台座から離れる角ほど薄くなる
-  const shadowCenter = vec2(
-    layout.panelShadow.offsetX,
-    layout.panelShadow.offsetY,
-  );
-  const shadowHalf = vec2(layout.panel.width / 2, layout.panel.height / 2);
-  const shadowOutside = abs(cm.sub(shadowCenter)).sub(shadowHalf);
-  const panelShadow = float(1)
-    .sub(
-      smoothstep(
-        float(-layout.panelShadow.softness),
-        float(layout.panelShadow.softness),
-        shadowOutside.x,
+  // 部屋の角の暗がり: 隣の壁・床・天井からの距離（cm）
+  const toSide = float(layout.bounds.width / 2).sub(abs(cm.x));
+  const toFloor = cm.y.add(layout.bounds.height / 2);
+  const toCeiling = float(layout.bounds.height / 2).sub(cm.y);
+  const cornerShade = float(1)
+    .sub(exp(toSide.div(-35)).mul(0.32))
+    .mul(float(1).sub(exp(toFloor.div(-25)).mul(0.25)))
+    .mul(float(1).sub(exp(toCeiling.div(-40)).mul(0.3)))
+    // 天井から 1m 下までを、なだらかに 0.7 倍まで沈める（絵の上の壁が、天井まで続く空白に見えないように）
+    // フリーズの中は色で暗さを出しているので 0.85 倍まで（二重に暗くすると茶色い穴に見えた）
+    .mul(
+      mix(
+        mix(float(0.7), float(0.85), plain),
+        float(1),
+        smoothstep(float(0), float(100), toCeiling),
       ),
     )
+    // 廻り縁が真下の壁に落とす、幅 3cm ほどのやわらかい影
     .mul(
-      float(1).sub(
-        smoothstep(
-          float(-layout.panelShadow.softness),
-          float(layout.panelShadow.softness),
-          shadowOutside.y,
-        ),
+      layout.frieze
+        ? float(1).sub(
+            exp(
+              max(float(layout.frieze.fromY - 8).sub(cm.y), float(0)).div(-1.5),
+            )
+              .mul(step(cm.y, float(layout.frieze.fromY - 8)))
+              .mul(0.35),
+          )
+        : float(1),
+    );
+
+  // 台座ごとに: 周りの壁にできる、光の回り込みにくい暗がりと、台座が壁に落とす影
+  let shading: Node<"float"> = cornerShade;
+  for (const panel of layout.panels) {
+    const center = vec2(...panel.center);
+    const half = vec2(panel.width / 2, panel.height / 2);
+    const local = cm.sub(center);
+    const outside = max(abs(local).sub(half), vec2(0, 0));
+    // 光は左上から当たるので、暗がりは下と右に寄せ、上と左はごく弱くする。幅は台座の厚み程度
+    const shadowSide = max(step(0, local.x), step(local.y, 0));
+    const contact = float(1).sub(
+      exp(length(outside).div(-2.5)).mul(
+        mix(float(0.1), float(0.35), shadowSide),
       ),
     );
-  const shadowFactor = float(1).sub(
-    panelShadow.mul(layout.panelShadow.strength),
-  );
+    // 影の描画（シャドウマップ）だと幅一定の硬い帯になるので、
+    // 台座の長方形を光の向きにずらした形を、縁をぼかして計算する
+    const cast = softRect(
+      cm,
+      center.add(vec2(panel.shadow.offsetX, panel.shadow.offsetY)),
+      half,
+      panel.shadow.softness,
+    );
+    shading = shading
+      .mul(contact)
+      .mul(float(1).sub(cast.mul(panel.shadow.strength)));
+  }
 
   const colorNode = Fn(() => {
     // 刷りの濃い所ほど柄の色がしっかり乗る。かすれた所は地の色が透ける
     const ink = coverage.mul(mix(float(0.55), float(1), density));
-    const base = mix(color(style.ground), color(style.pattern), ink);
+    const paper = mix(color(style.ground), color(style.pattern), ink);
+    const base = layout.frieze
+      ? mix(paper, color(layout.frieze.color), plain)
+      : paper;
     const tone = float(1).add(mottle).add(rollTone).sub(seam.mul(0.25));
-    return base.mul(tone).mul(contact).mul(shadowFactor);
+    return base.mul(tone).mul(shading);
   })();
 
   const paperRough = texture(
@@ -170,15 +250,20 @@ export function damaskWallNodes(
     .add(paperRough.sub(0.5).mul(0.15))
     // 艶の大きなむら（紙の張りの差、刷りの厚みの差）。ウォールウォッシャーの光が帯状に揺らいで見える
     .add(
-      mx_fractal_noise_float(vec3(cm.mul(0.006), 9.2))
-        .mul(0.16)
+      noise4(cm.mul(0.006).add(vec2(9.2, 2.4)))
+        .w.mul(0.16)
         .mul(coverage),
     );
 
   const tangentNormal = Fn(() => {
     const patternNormal = texture(textures.normal, patternUv).xyz.mul(2).sub(1);
     const scaledPattern = normalize(
-      vec3(patternNormal.xy.mul(style.bump), patternNormal.z),
+      vec3(
+        patternNormal.xy
+          .mul(style.invertMotif ? -style.bump : style.bump)
+          .mul(plain.oneMinus()),
+        patternNormal.z,
+      ),
     );
     const paper = texture(textures.paperNormal, cm.div(layout.paperPeriodCm))
       .xyz.mul(2)
@@ -197,5 +282,90 @@ export function damaskWallNodes(
   // 接線空間の法線を、視点空間の法線に変換する
   const normalNode = normalMap(tangentNormal);
 
-  return { colorNode, roughnessNode, normalNode };
+  // 焼き込みの光（自己発光として足す）。艶は柄の凹凸の向きで返す
+  const wallNormal = normalWorldGeometry;
+  const up = vec3(0, 1, 0);
+  const bumped = tangentNormal.mul(2).sub(1);
+  const bumpedWorld = cross(up, wallNormal)
+    .mul(bumped.x)
+    .add(up.mul(bumped.y))
+    .add(wallNormal.mul(bumped.z))
+    .normalize();
+
+  const emissiveNode = Fn(() => {
+    // 下の光だまりの分岐の中でテクスチャを読まないよう、色・粗さ・法線を先に変数にする
+    // （分岐の中のテクスチャの読み込みは、WGSL では許されない）
+    const albedo = colorNode.toVar();
+    const roughness = roughnessNode.toVar();
+    const normal = bumpedWorld.toVar();
+    // ウォールウォッシャー: 天井際に壁と平行に並んだ光。壁の位置ごとに、真上の手前から当たる
+    const rise = float(layout.wash.topY).sub(cm.y);
+    const washDir = up.mul(rise).add(wallNormal.mul(layout.wash.distance));
+    const eyeRise = layout.wash.topY - layout.wash.eyeY;
+    const eyeDistanceSq = eyeRise ** 2 + layout.wash.distance ** 2;
+    // 線状の光源は距離の 2 乗ではなく、ほぼ距離に反比例して弱まる。目の高さで irradiance になるように
+    const washFalloff = float(eyeDistanceSq)
+      .div(dot(washDir, washDir))
+      .pow(layout.wash.falloff);
+    const washCos = washDir.normalize().dot(wallNormal);
+    const eyeCos = layout.wash.distance / Math.sqrt(eyeDistanceSq);
+    // 器具ごとの扇形（スカロップ）: 器具の間隔で、天井際ほど明暗がはっきりし、下へ行くほど均される
+    const spacing = layout.wash.spacing;
+    const phase = cm.x.div(spacing).fract().sub(0.5).abs().mul(2); // 器具の真下で 0、間で 1
+    // フリーズの上では器具の明暗の差を 0.3 倍に（縦の筋が板張りの縞に見えた）
+    const scallopDepth = float(0.8)
+      .mul(smoothstep(float(180), float(0), rise))
+      .mul(mix(float(1), float(0.3), plain));
+    const scallop = float(1).sub(phase.mul(phase).mul(scallopDepth));
+    const washIrradiance = color(layout.wash.color).mul(
+      washFalloff
+        .mul(washCos.div(eyeCos))
+        .mul(scallop)
+        // フリーズの明るさは壁紙の上部の 0.7〜0.8 倍に（批評役 2 体の合意）
+        .mul(mix(float(1), float(0.75), plain))
+        .mul(layout.wash.irradiance),
+    );
+    // ウォールウォッシャーの艶は弱める（天井際で白いかすみになる）。柄の艶はスポットの光で見せる
+    const light = litSurface({
+      irradiance: washIrradiance,
+      lightDir: washDir.normalize(),
+      albedo,
+      roughness,
+      normal,
+      specularScale: float(0.35),
+    }).toVar();
+    // ダミーの絵を照らすスポットライトの光だまり。額縁がさえぎった所は影になる
+    // 光の円錐の外（壁の大部分）では、光と艶の計算を飛ばす（2026-12-10、性能の改善）
+    for (const pool of layout.pools) {
+      const fromLight = positionWorld.sub(pool.spot.position).normalize();
+      If(
+        dot(fromLight, pool.spot.direction).greaterThan(pool.spot.coneCos),
+        () => {
+          const half = vec2(pool.frame.width / 2, pool.frame.height / 2);
+          const cast = softRect(
+            cm,
+            vec2(...pool.frame.center).add(
+              vec2(pool.shadow.offsetX, pool.shadow.offsetY),
+            ),
+            half,
+            pool.shadow.softness,
+          );
+          light.addAssign(
+            litSurface({
+              irradiance: spotIrradiance(pool.spot, wallNormal).mul(
+                float(1).sub(cast.mul(pool.shadow.strength)),
+              ),
+              lightDir: spotDirection(pool.spot),
+              albedo,
+              roughness,
+              normal,
+            }),
+          );
+        },
+      );
+    }
+    return light;
+  })();
+
+  return { colorNode, roughnessNode, normalNode, emissiveNode };
 }

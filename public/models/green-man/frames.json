@@ -20,6 +20,46 @@
         "horizontal": -0.17445482866043624,
         "vertical": 0.22407879417225215
       }
+    },
+    {
+      "id": "girl-with-a-pearl-earring",
+      "file": "/models/green-man/frame-girl-with-a-pearl-earring.glb",
+      "outerCm": {
+        "width": 63.437442779541016,
+        "height": 68.93744659423828
+      },
+      "sightCm": {
+        "width": 37.4,
+        "height": 42.9
+      },
+      "lipHeightCm": 1.5699999999999998,
+      "backZ": -1.8384970426559448,
+      "frontZ": 2.0999999046325684,
+      "triangles": 187328,
+      "stretch": {
+        "horizontal": -0.0722610722610723,
+        "vertical": 0.055944055944055916
+      }
+    },
+    {
+      "id": "kiritan",
+      "file": "/models/green-man/frame-kiritan.glb",
+      "outerCm": {
+        "width": 63.437442779541016,
+        "height": 78.43744659423828
+      },
+      "sightCm": {
+        "width": 37.4,
+        "height": 52.4
+      },
+      "lipHeightCm": 1.5699999999999998,
+      "backZ": -1.8384970426559448,
+      "frontZ": 2.0999999046325684,
+      "triangles": 187328,
+      "stretch": {
+        "horizontal": -0.0722610722610723,
+        "vertical": 0.2773892773892774
+      }
     }
   ],
   "scanMedianLuminance": 0.13293

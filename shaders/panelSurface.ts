@@ -5,12 +5,11 @@ import {
   float,
   length,
   max,
-  mx_fractal_noise_float,
-  mx_noise_float,
+  normalLocal,
   positionLocal,
   vec2,
-  vec3,
 } from "three/tsl";
+import { noise4 } from "./noiseTexture";
 
 // 台座の表面: 凹凸の無い艶消しの塗装（ユーザーの希望）。
 // 完全に均一な色と粗さは CG の基本形状に見えるので、見る距離では凹凸と認識されない強さの
@@ -23,8 +22,9 @@ export function panelSurfaceNodes(
   // 台座の中心（= 額縁の中心）を原点とした位置（cm）
   const p = positionLocal;
 
-  const mottle = mx_fractal_noise_float(vec3(p.xy.mul(0.04), 5.3)).mul(0.035);
-  const grain = mx_noise_float(vec3(p.xy.mul(1.6), 2.1)).mul(0.012);
+  // ノイズは前もって計算したテクスチャから読む（shaders/noiseTexture.ts）
+  const mottle = noise4(p.xy.mul(0.04).add(vec2(5.3, 1.1))).z.mul(0.035);
+  const grain = noise4(p.xy.mul(1.6).add(vec2(2.1, 9.4))).x.mul(0.012);
 
   const outside = max(
     abs(p.xy).sub(vec2(frameOuterCm.width / 2, frameOuterCm.height / 2)),
@@ -33,9 +33,12 @@ export function panelSurfaceNodes(
   const frameDistance = length(outside);
   const contact = float(1).sub(exp(frameDistance.div(-3.5)).mul(0.3));
 
+  // 台座の側面（厚み）は、正面より光が回らず暗い。斜めから見たとき、壁から出た板だと読める
+  const side = float(1).sub(max(normalLocal.z, 0));
   const colorNode = color(panel.color)
     .mul(float(1).add(mottle).add(grain))
-    .mul(contact);
+    .mul(contact)
+    .mul(float(1).sub(side.mul(0.45)));
   const roughnessNode = float(panel.roughness).add(mottle.mul(1.2));
   return { colorNode, roughnessNode };
 }
