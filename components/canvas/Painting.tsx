@@ -15,7 +15,7 @@ import {
 } from "three/webgpu";
 import { createLidProfileTexture, maxLidDrop } from "@/lib/eyeLids";
 import { createVarnishEnvironmentScene } from "@/lib/galleryEnvironment";
-import { type GazeMode, SpikeGaze } from "@/lib/gaze/spikeGaze";
+import { DEFAULT_TUNING, GazeEngine } from "@/lib/gaze/gazeEngine";
 import {
   craquelureNormalFile,
   type Painting as PaintingData,
@@ -47,12 +47,6 @@ function prepareLayerTexture(texture: Texture) {
 
 // 人の眼球の半径は約 1.2cm。モナリザはほぼ等身大に描かれている
 const EYEBALL_RADIUS_CM = 1.2;
-
-const MODE_OPTIONS: Record<string, GazeMode> = {
-  "(a) 動かさない": "static",
-  "(b) 眼球を回す": "physical",
-  "(d) 動いたときだけ反応": "reactive",
-};
 
 // 虹彩の中心が動ける横の範囲（目元の画像の px）。
 // 段階 3 で求めた「形が崩れない範囲」を、目の開いた範囲の中心から scale 倍に広げる（縮める）
@@ -181,7 +175,6 @@ export default function Painting({
   );
 
   const settings = useControls("視線（段階 4）", {
-    mode: { label: "案", options: MODE_OPTIONS, value: "physical" },
     k: {
       label: "倍率 k",
       // 段階 1 の判定: 物理的に正しい量（1）では「追ってこない」と感じ、2.5 で合格（2026-12-08）
@@ -220,10 +213,76 @@ export default function Painting({
       step: 0.05,
     },
   });
+  // 視線の動き（段階 7）。出発点は計画の「視線の動きの仕様」の文献の値
+  const tuning = useControls("視線の動き（段階 7）", {
+    saccadeLatency: {
+      label: "サッカードの遅れ 秒",
+      value: DEFAULT_TUNING.saccadeLatency,
+      min: 0.05,
+      max: 0.5,
+      step: 0.01,
+    },
+    pursuitMaxDegPerSec: {
+      label: "追従の上限 度/秒",
+      value: DEFAULT_TUNING.pursuitMaxDegPerSec,
+      min: 5,
+      max: 60,
+      step: 1,
+    },
+    pursuitGain: {
+      label: "追従の割合",
+      value: DEFAULT_TUNING.pursuitGain,
+      min: 0,
+      max: 1.2,
+      step: 0.05,
+    },
+    microsaccadeRate: {
+      label: "マイクロサッカード 回/秒",
+      value: DEFAULT_TUNING.microsaccadeRate,
+      min: 0,
+      max: 4,
+      step: 0.1,
+    },
+    microsaccadeDeg: {
+      label: "マイクロサッカード 度",
+      value: DEFAULT_TUNING.microsaccadeDeg,
+      min: 0,
+      max: 1.5,
+      step: 0.05,
+    },
+    driftDeg: {
+      label: "漂い 度",
+      value: DEFAULT_TUNING.driftDeg,
+      min: 0,
+      max: 0.6,
+      step: 0.01,
+    },
+    blinkPerMinObserving: {
+      label: "まばたき 観察中 回/分",
+      value: DEFAULT_TUNING.blinkPerMinObserving,
+      min: 0,
+      max: 30,
+      step: 1,
+    },
+    blinkPerMinRest: {
+      label: "まばたき 安静時 回/分",
+      value: DEFAULT_TUNING.blinkPerMinRest,
+      min: 0,
+      max: 30,
+      step: 1,
+    },
+    vergenceTime: {
+      label: "輻輳の遅れ 秒",
+      value: DEFAULT_TUNING.vergenceTime,
+      min: 0.05,
+      max: 1.5,
+      step: 0.05,
+    },
+  });
   const setDebug = useDebugStore((state) => state.set);
   const lastDebugWrite = useRef(0);
 
-  const gaze = useMemo(() => new SpikeGaze(), []);
+  const gaze = useMemo(() => new GazeEngine(), []);
   const scratch = useRef(new Vector3());
 
   // 絵の上の目の位置（絵の中心を原点とした cm）
@@ -267,9 +326,11 @@ export default function Painting({
     a.weight = a.on ? Math.min(1, a.weight + Math.min(delta, 0.1) / 0.25) : 0;
 
     const output = gaze.update(clock.elapsedTime, viewer, eyesOnScreen, {
-      ...settings,
-      mode: settings.mode as GazeMode,
+      k: settings.k,
+      faceScan: settings.faceScan,
+      blink: settings.blink,
       eyeRadiusPx: EYEBALL_RADIUS_CM * painting.pxPerCm,
+      tuning,
     });
 
     // 上限をかける: 虹彩の中心が、動ける範囲に収まるように（ずれは描かれた位置から測る）
@@ -313,6 +374,7 @@ export default function Painting({
     if (clock.elapsedTime - lastDebugWrite.current > 0.15) {
       lastDebugWrite.current = clock.elapsedTime;
       setDebug({
+        gazeState: output.state,
         eyes: output.offsets.map((offset, i) => ({
           yawDeg: offset.yawDeg,
           pitchDeg: offset.pitchDeg,
