@@ -4,6 +4,7 @@ import { useTexture } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useControls } from "leva";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { normalWorld } from "three/tsl";
 import {
   NoColorSpace,
   PMREMGenerator,
@@ -20,8 +21,15 @@ import {
   type Painting as PaintingData,
 } from "@/lib/paintings";
 import type { FixedGaze } from "@/lib/params";
+import { tourRuntime } from "@/lib/tour/runtime";
 import { createEyePainting } from "@/shaders/eyePainting";
 import { varnishedPanelNodes } from "@/shaders/varnishedPanel";
+import {
+  litSurface,
+  type SpotUniforms,
+  spotDirection,
+  spotIrradiance,
+} from "@/shaders/virtualLight";
 import { useDebugStore } from "@/stores/debug";
 import { useViewerStore, type Vec3 } from "@/stores/viewer";
 
@@ -66,7 +74,13 @@ export default function Painting({
   fixedLid = null,
   fixedGaze = null,
   frameLip = null,
+  spot = null,
+  stopId = null,
 }: {
+  // 材質の中で計算するスポットライト（本物の灯が照らしていない分。lib/tour/stopLights.ts）
+  spot?: SpotUniforms | null;
+  // 見て回る順の中での、この作品の id。鑑賞中と近づき中だけ目が見ている人を追う
+  stopId?: string | null;
   // 額縁の内側の縁（絵の見える範囲と、縁の頂の高さ）。縁が絵に落とす影に使う
   frameLip?: {
     sightCm: { width: number; height: number };
@@ -223,7 +237,11 @@ export default function Painting({
     });
   }, [painting]);
 
-  useFrame(({ camera, size, clock }) => {
+  // 目が見ている人を追っているか（段階 5b）。鑑賞中と近づき中だけ追い、離れて視界から外れたら描かれた位置へ戻す。
+  // weight は追う量（追い始めは短い時間で寄せる。視線の本当の動きは段階 7）
+  const awake = useRef({ on: true, weight: 1 });
+
+  useFrame(({ camera, size, clock }, delta) => {
     const viewer = useViewerStore.getState();
     const cmPerCssPx = viewer.assumptions?.cmPerCssPx ?? 0.025;
 
@@ -237,6 +255,17 @@ export default function Painting({
       };
     });
 
+    if (stopId && tourRuntime.stopIds.length > 0) {
+      const index = tourRuntime.stopIds.indexOf(stopId);
+      const ndc = scratch.current.copy(eyesOnPainting[0]).project(camera);
+      const inView =
+        ndc.z < 1 && Math.abs(ndc.x) < 1.05 && Math.abs(ndc.y) < 1.05;
+      if (tourRuntime.approaching === index) awake.current.on = true;
+      else if (!inView) awake.current.on = false;
+    }
+    const a = awake.current;
+    a.weight = a.on ? Math.min(1, a.weight + Math.min(delta, 0.1) / 0.25) : 0;
+
     const output = gaze.update(clock.elapsedTime, viewer, eyesOnScreen, {
       ...settings,
       mode: settings.mode as GazeMode,
@@ -247,8 +276,8 @@ export default function Painting({
     const applied = output.offsets.map((offset, i) => {
       const { iris, opening } = painting.eyes[i];
       const range = horizontalRange(painting.eyes[i], settings.rangeScale);
-      let targetX = iris.x + offset.x;
-      let targetY = iris.y + offset.y;
+      let targetX = iris.x + offset.x * a.weight;
+      let targetY = iris.y + offset.y * a.weight;
       if (fixedGaze === "painted") {
         targetX = iris.x;
         targetY = iris.y;
@@ -295,6 +324,22 @@ export default function Painting({
   });
 
   const { width, height } = painting.physicalSizeCm;
+  // ニスの照り返しと、材質の中のスポットライト（拡散だけ。ニスの艶は本物の灯のときだけ）
+  const emissive = useMemo(
+    () =>
+      spot
+        ? finish.sheenNode.add(
+            litSurface({
+              irradiance: spotIrradiance(spot, normalWorld),
+              lightDir: spotDirection(spot),
+              albedo: surface.colorNode.mul(finish.lipShade),
+              roughness: finish.roughnessNode,
+              normal: normalWorld,
+            }),
+          )
+        : finish.sheenNode,
+    [spot, finish, surface],
+  );
 
   return (
     // 光を受ける絵。絵の具の層の上に、透明なニスの層（クリアコート）を重ねる
@@ -306,7 +351,7 @@ export default function Painting({
         colorNode={surface.colorNode.mul(finish.lipShade)}
         normalNode={finish.normalNode}
         roughnessNode={finish.roughnessNode}
-        emissiveNode={finish.sheenNode}
+        emissiveNode={emissive}
         clearcoat={1}
         clearcoatRoughnessNode={finish.clearcoatRoughnessNode}
         clearcoatNormalNode={finish.clearcoatNormalNode}

@@ -85,7 +85,7 @@ export default function HungPicture({
     // 彫刻の額縁の座標は絵の面が z = 0。額縁の裏が親の原点に来るようにずらす
     return (
       <group position={[0, 0, -rail.backZ]}>
-        <RailFrame meta={rail} />
+        <RailFrame meta={rail} spot={spot} />
         <mesh material={materials.canvas} receiveShadow={castShadow}>
           <planeGeometry args={[hanging.sizeCm.width, hanging.sizeCm.height]} />
         </mesh>
