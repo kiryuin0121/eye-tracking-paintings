@@ -26,7 +26,9 @@ import { tourRuntime } from "@/lib/tour/runtime";
 import { stopSpotUniforms } from "@/lib/tour/stopLights";
 import { tourStops } from "@/lib/tour/stops";
 import { useDebugStore } from "@/stores/debug";
+import PerfHud from "../PerfHud";
 import TourControls from "../TourControls";
+import AdaptiveResolution from "./AdaptiveResolution";
 import DebugHud from "./DebugHud";
 import Effects from "./Effects";
 import Frame from "./Frame";
@@ -207,6 +209,8 @@ export default function Scene() {
       number,
     ];
   }, [params.pose, params.cam, stop.frame]);
+  // 描画の細かさの上限（画面の画素の細かさを超えない）。歩いている間に遅ければ下げる（AdaptiveResolution）
+  const maxDpr = Math.min(window.devicePixelRatio || 1, params.dpr ?? 1.25);
   // 批評用の撮影（?cam、?wide、?eye）以外は、立つ人の視点
   const standing = !params.pose && !params.cam && !params.wide;
   const limits = params.pose
@@ -221,8 +225,9 @@ export default function Scene() {
     <>
       <Canvas
         // 描画の細かさの上限は 1.25（2026-12-10）。1.5 だと、シェーダーを軽くしても寄った位置で 60fps に収まらなかった。
-        // 寄れるのは絵から 1m までなので、細かさの差は目立たない（ユーザーの見立て）。?dpr= で比較用に変えられる
-        dpr={params.dpr ?? [1, 1.25]}
+        // 寄れるのは絵から 1m までなので、細かさの差は目立たない（ユーザーの見立て）。?dpr= で比較用に変えられる。
+        // 歩いている間に間に合わなければ、AdaptiveResolution が下げる
+        dpr={maxDpr}
         // 長さの単位は cm
         shadows="percentage"
         onCreated={({ gl }) => {
@@ -250,6 +255,7 @@ export default function Scene() {
         }}
       >
         {PERF_ON && <PerfProbe />}
+        {standing && <AdaptiveResolution maxDpr={maxDpr} />}
         {/* 背景色は天井と同じ紺（万一、面の隙間から見えても目立たない） */}
         <color attach="background" args={[CEILING_COLOR]} />
         {standing ? (
@@ -333,6 +339,7 @@ export default function Scene() {
       {params.debug && <DebugHud />}
       {!params.clean && <LoadingScreen />}
       <BgmPlayer hideButton={params.clean} />
+      {PERF_ON && <PerfHud />}
       {standing && (
         <TourControls hideArrows={params.clean} requireEntry={!params.clean} />
       )}
@@ -350,8 +357,9 @@ function PerfProbe() {
       __scene: scene,
       __THREE: THREE,
       __tour: tourRuntime,
+      __gl: gl,
     });
-  }, [scene]);
+  }, [scene, gl]);
   const frame = useRef(0);
   useFrame(() => {
     frame.current += 1;
