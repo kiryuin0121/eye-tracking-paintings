@@ -8,18 +8,63 @@
     "license": "Public domain"
   },
   "physicalHeightCm": 77,
-  "base": { "longSide": 2048, "quality": 88 },
-  "eyeRegion": { "x": 2700, "y": 2348, "width": 1500, "height": 500 },
+  "base": {
+    "longSide": 2048,
+    "quality": 88
+  },
+  "eyeRegion": {
+    "x": 2700,
+    "y": 2348,
+    "width": 1500,
+    "height": 500
+  },
   "eyes": [
     {
       "side": "imageLeft",
-      "iris": { "x": 330, "y": 240, "radius": 78 },
-      "opening": { "x": 290, "y": 235, "radiusX": 165, "radiusY": 55 }
+      "iris": {
+        "x": 330,
+        "y": 240,
+        "radius": 78
+      },
+      "opening": {
+        "x": 290,
+        "y": 235,
+        "radiusX": 165,
+        "radiusY": 55
+      },
+      "lids": {
+        "corners": [[165, 245], [445, 268]],
+        "upper": [[225, 185], [365, 168]],
+        "lower": [[230, 300], [380, 315]],
+        "closed": [[230, 302], [380, 317]]
+      }
     },
     {
       "side": "imageRight",
-      "iris": { "x": 1080, "y": 238, "radius": 78 },
-      "opening": { "x": 1050, "y": 235, "radiusX": 200, "radiusY": 58 }
+      "iris": {
+        "x": 1080,
+        "y": 238,
+        "radius": 78
+      },
+      "opening": {
+        "x": 1050,
+        "y": 235,
+        "radiusX": 200,
+        "radiusY": 58
+      },
+      "lids": {
+        "corners": [[890, 255], [1245, 245]],
+        "upper": [[960, 170], [1150, 165]],
+        "lower": [[970, 305], [1160, 310]],
+        "closed": [[970, 307], [1160, 312]]
+      }
     }
-  ]
+  ],
+  "eyeLayers": {
+    "detailSigmaPx": 3.5,
+    "output": "public/paintings/mona-lisa/eye-layers",
+    "work": "assets-src/paintings/mona-lisa/eye-layers",
+    "lidSourceSpots": [[997, 154, 10]],
+    "skinCopyShiftPx": -130
+  }
 }

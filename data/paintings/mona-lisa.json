@@ -24,6 +24,22 @@
         "y": 235,
         "radiusX": 165,
         "radiusY": 55
+      },
+      "lids": {
+        "corners": [[165, 245], [445, 268]],
+        "upper": [[225, 185], [365, 168]],
+        "lower": [[230, 300], [380, 315]],
+        "closed": [[230, 302], [380, 317]]
+      },
+      "irisLayer": {
+        "file": "/paintings/mona-lisa/eye-layers/iris-imageLeft.webp",
+        "x": 238,
+        "y": 148,
+        "size": 185
+      },
+      "safeRange": {
+        "minX": 274,
+        "maxX": 340
       }
     },
     {
@@ -38,6 +54,22 @@
         "y": 235,
         "radiusX": 200,
         "radiusY": 58
+      },
+      "lids": {
+        "corners": [[890, 255], [1245, 245]],
+        "upper": [[960, 170], [1150, 165]],
+        "lower": [[970, 305], [1160, 310]],
+        "closed": [[970, 307], [1160, 312]]
+      },
+      "irisLayer": {
+        "file": "/paintings/mona-lisa/eye-layers/iris-imageRight.webp",
+        "x": 988,
+        "y": 146,
+        "size": 185
+      },
+      "safeRange": {
+        "minX": 1005,
+        "maxX": 1126
       }
     }
   ],
@@ -56,5 +88,20 @@
       "width": 0.20056157240272765,
       "height": 0.04485914229319935
     }
+  },
+  "eyeLayers": {
+    "under": "/paintings/mona-lisa/eye-layers/under.webp",
+    "ratio": "/paintings/mona-lisa/eye-layers/ratio.webp",
+    "strong": "/paintings/mona-lisa/eye-layers/strong.webp",
+    "lidRatio": "/paintings/mona-lisa/eye-layers/lid-ratio.webp",
+    "scratch": "/paintings/mona-lisa/eye-layers/scratch.webp",
+    "lidRoundShade": 0.15,
+    "low": "/paintings/mona-lisa/eye-layers/low.webp",
+    "lidBandPx": 26,
+    "lidSkinPx": 24,
+    "lidEdgeInsetPx": 2.0,
+    "lidEdgeSoftPx": 8.0,
+    "visibleSoftTopPx": 6,
+    "visibleSoftBottomPx": 10
   }
 }

@@ -47,3 +47,6 @@ next-env.d.ts
 /docs/references/*.jpg
 /docs/references/*.webp
 /docs/references/*.png
+
+# Python のキャッシュ
+__pycache__/
