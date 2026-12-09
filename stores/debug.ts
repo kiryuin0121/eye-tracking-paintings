@@ -16,6 +16,8 @@ type DebugState = {
   fps: number;
   textures: number;
   eyes: EyeDebug[];
+  // 絵の視線の状態（段階 7）
+  gazeState: string;
   set: (values: Partial<Omit<DebugState, "set">>) => void;
 };
 
@@ -24,5 +26,6 @@ export const useDebugStore = create<DebugState>((set) => ({
   fps: 0,
   textures: 0,
   eyes: [],
+  gazeState: "-",
   set: (values) => set(values),
 }));
