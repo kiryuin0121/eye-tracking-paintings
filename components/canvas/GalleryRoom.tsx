@@ -5,6 +5,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import {
+  Color,
   DoubleSide,
   NoColorSpace,
   Object3D,
@@ -41,6 +42,8 @@ import {
   wallLighting,
 } from "@/lib/roomLayout";
 import { placeSconces, sconceWallPools } from "@/lib/sconces";
+import { poolWeight, realLightState, tourRuntime } from "@/lib/tour/runtime";
+import { setVirtualWeights, stopSpotUniforms } from "@/lib/tour/stopLights";
 import {
   type DamaskWallLayout,
   type DamaskWallTextures,
@@ -54,6 +57,7 @@ import {
 import { panelSurfaceNodes } from "@/shaders/panelSurface";
 import {
   litSurface,
+  setSpotUniforms,
   spotDirection,
   spotIrradiance,
   spotUniforms,
@@ -135,8 +139,7 @@ export default function GalleryRoom({
   floorLook?: OakLook;
   variant: GalleryVariant;
   monaLisa: MonaLisaFrame;
-  // 鑑賞中の作品の id。影を落とすスポットライトはこの作品の 1 灯だけ
-  // （影の描画は材質ごとにテクスチャを 1 枚使う。モナリザの材質は 16 枚の上限に近い）
+  // 最初に鑑賞する作品の id。見て回る視点が無いとき（批評用の撮影）は、この作品を本物の灯で照らす
   activeStop: string;
 }) {
   const gl = useThree((state) => state.gl) as unknown as WebGPURenderer;
@@ -251,7 +254,6 @@ export default function GalleryRoom({
             placed={p}
             variant={variant}
             monaLisa={p.hanging.id === "mona-lisa"}
-            active={p.hanging.id === activeStop}
           />
         ) : (
           <WallMounted key={p.hanging.id} placed={p}>
@@ -260,7 +262,11 @@ export default function GalleryRoom({
         ),
       )}
 
-      <Floor placed={placed} look={floorLook} activeStop={activeStop} />
+      <TourSpotLight
+        stops={placed.filter((p) => p.hanging.kind === "stop")}
+        fallbackStop={activeStop}
+      />
+      <Floor placed={placed} look={floorLook} fallbackStop={activeStop} />
       <Ceiling />
       <Trim />
       <NextRoom
@@ -358,17 +364,16 @@ function RoomWall({
   );
 }
 
-// 目が動く作品の場所: 台座と、影を落とすスポットライト。モナリザの額縁と絵は Scene が置く
+// 目が動く作品の場所: 台座と、掛けた絵（モナリザの額縁と絵は Scene が置く）。
+// 照らす光は、本物のスポットライト（TourSpotLight、作品の間を移る 1 灯）と、材質の中で計算する同じ光の和
 function StopBay({
   placed,
   variant,
   monaLisa,
-  active,
 }: {
   placed: PlacedHanging;
   variant: GalleryVariant;
   monaLisa: boolean;
-  active: boolean;
 }) {
   const panel = placed.panel as { width: number; height: number };
   const geometry = useMemo(
@@ -384,9 +389,12 @@ function StopBay({
   );
   useEffect(() => () => geometry.dispose(), [geometry]);
 
-  // 台座の表面: 凹凸の無い艶消しの塗装。光のこぼれ（焼き込み）を受ける。
-  // 鑑賞中でない作品のスポットライトは本物の光源にせず、材質の中で計算する（下の説明）
-  const realLight = active || monaLisa;
+  // 材質の中で計算する、この作品のスポットライト（本物の灯が照らしている分だけ弱まる。lib/tour/stopLights.ts）
+  const virtualSpot = useMemo(
+    () => stopSpotUniforms(placed.hanging.id, placed.spot),
+    [placed.hanging.id, placed.spot],
+  );
+  // 台座の表面: 凹凸の無い艶消しの塗装。光のこぼれ（焼き込み）と、材質の中のスポットライトを受ける
   const surface = useMemo(() => {
     const nodes = panelSurfaceNodes(variant.panel, placed.frameOuter);
     const lit = (spot: ReturnType<typeof spotUniforms>) =>
@@ -396,82 +404,97 @@ function StopBay({
         albedo: nodes.colorNode,
         roughness: nodes.roughnessNode,
       });
-    const spill = lit(spotUniforms(placed.spill));
     return {
       ...nodes,
-      emissiveNode: realLight
-        ? spill
-        : spill.add(lit(spotUniforms(placed.spot))),
+      emissiveNode: lit(spotUniforms(placed.spill)).add(lit(virtualSpot)),
     };
-  }, [variant.panel, placed, realLight]);
+  }, [variant.panel, placed, virtualSpot]);
 
-  const target = useMemo(() => new Object3D(), []);
-  const light = useRef<SpotLight>(null);
-  // 部屋の物は動かないので、影は最初の数フレームで描いたら止める（毎フレームの影の描画を省く）
-  const frames = useRef(0);
-  useFrame(() => {
-    const shadow = light.current?.shadow;
-    if (!shadow || !shadow.autoUpdate) return;
-    frames.current += 1;
-    if (frames.current > 90) shadow.autoUpdate = false;
-  });
-
-  // 絵と額縁に当てる、材質の中で計算する光。本物の光源が照らすときは 0
-  const virtualSpot = useMemo(
-    () =>
-      spotUniforms(realLight ? { ...placed.spot, intensity: 0 } : placed.spot),
-    [placed.spot, realLight],
+  return (
+    <WallMounted placed={placed}>
+      {/* 台座（凹凸の無い艶消しの板）。額縁の裏から、掛ける隙間と台座の厚みの分だけ奥 */}
+      <mesh
+        geometry={geometry}
+        position={[0, 0, -FRAME_HANG_GAP_CM - PANEL_DEPTH_CM / 2]}
+        receiveShadow
+      >
+        <meshStandardNodeMaterial
+          colorNode={surface.colorNode}
+          roughnessNode={surface.roughnessNode}
+          emissiveNode={surface.emissiveNode}
+        />
+      </mesh>
+      {!monaLisa && (
+        <HungPicture
+          hanging={placed.hanging}
+          spot={virtualSpot}
+          rail={placed.rail}
+          castShadow
+        />
+      )}
+    </WallMounted>
   );
+}
+
+// 本物のスポットライト（影を落とす 1 灯）。見て回る位置に合わせて、作品の間を移る（段階 5b）。
+// 灯を足したり消したりすると、すべての材質のシェーダーが作り直されて止まるので、1 灯の位置と強さだけを変える。
+// 歩き出すと前の作品で弱まり、道のりの後半で次の作品で強まる。弱めた分は材質の中の光が補う
+function TourSpotLight({
+  stops,
+  fallbackStop,
+}: {
+  stops: PlacedHanging[];
+  // 見て回る視点が無いとき（批評用の撮影）に照らす作品
+  fallbackStop: string;
+}) {
+  const light = useRef<SpotLight>(null);
+  const target = useMemo(() => new Object3D(), []);
+  const placedOn = useRef<string | null>(null);
+  const color = useMemo(() => new Color(), []);
+
+  useFrame(() => {
+    const spot = light.current;
+    if (!spot) return;
+    const real = tourRuntime.stopIds.length
+      ? (() => {
+          const state = realLightState();
+          return { id: tourRuntime.stopIds[state.stop], weight: state.weight };
+        })()
+      : { id: fallbackStop, weight: 1 };
+    const placed = stops.find((p) => p.hanging.id === real.id) ?? stops[0];
+    if (placedOn.current !== placed.hanging.id) {
+      placedOn.current = placed.hanging.id;
+      spot.position.set(...placed.spot.position);
+      target.position.set(...placed.spot.target);
+      target.updateMatrixWorld();
+      spot.angle = placed.spot.angle;
+      spot.penumbra = placed.spot.penumbra;
+      color.set(placed.spot.color);
+      spot.color.copy(color);
+      // 部屋の物は動かないので、影は灯が移ったときだけ描き直す
+      spot.shadow.needsUpdate = true;
+    }
+    spot.intensity = placed.spot.intensity * real.weight;
+    setVirtualWeights({ id: placed.hanging.id, weight: real.weight });
+  });
 
   return (
     <>
-      <primitive object={target} position={placed.spot.target} />
-      {/* 本物のスポットライトは鑑賞中の作品の 1 灯だけ（2026-12-10、性能の改善）。
-          本物の光源は、画面に映るすべての材質が 1 画素ごとに計算するので、画面の外の作品の灯でも重い
-          （寄った位置で、額縁の計算が 60fps に収まらなかった主な原因）。ほかの作品は材質の中で同じ光を計算する。
-          モナリザの額縁と絵の材質は材質の中の光を持たないので、モナリザの灯は常に本物にする */}
-      {realLight && (
-        <spotLight
-          ref={light}
-          position={placed.spot.position}
-          target={target}
-          color={placed.spot.color}
-          intensity={placed.spot.intensity}
-          angle={placed.spot.angle}
-          penumbra={placed.spot.penumbra}
-          decay={2}
-          castShadow={active}
-          shadow-mapSize={[2048, 2048]}
-          // normalBias は額縁と台座の隙間より十分小さくする（大きいと影が物から離れて浮いて見える）
-          shadow-bias={-0.00015}
-          shadow-normalBias={0.05}
-          shadow-radius={5}
-          shadow-camera-near={80}
-          shadow-camera-far={900}
-        />
-      )}
-      <WallMounted placed={placed}>
-        {/* 台座（凹凸の無い艶消しの板）。額縁の裏から、掛ける隙間と台座の厚みの分だけ奥 */}
-        <mesh
-          geometry={geometry}
-          position={[0, 0, -FRAME_HANG_GAP_CM - PANEL_DEPTH_CM / 2]}
-          receiveShadow
-        >
-          <meshStandardNodeMaterial
-            colorNode={surface.colorNode}
-            roughnessNode={surface.roughnessNode}
-            emissiveNode={surface.emissiveNode}
-          />
-        </mesh>
-        {!monaLisa && (
-          <HungPicture
-            hanging={placed.hanging}
-            spot={virtualSpot}
-            rail={placed.rail}
-            castShadow={active}
-          />
-        )}
-      </WallMounted>
+      <primitive object={target} />
+      <spotLight
+        ref={light}
+        target={target}
+        decay={2}
+        castShadow
+        shadow-autoUpdate={false}
+        shadow-mapSize={[2048, 2048]}
+        // normalBias は額縁と台座の隙間より十分小さくする（大きいと影が物から離れて浮いて見える）
+        shadow-bias={-0.00015}
+        shadow-normalBias={0.05}
+        shadow-radius={5}
+        shadow-camera-near={80}
+        shadow-camera-far={900}
+      />
     </>
   );
 }
@@ -508,25 +531,29 @@ export const DEFAULT_FLOOR_LOOK: OakLook = {
 function Floor({
   placed,
   look,
-  activeStop,
+  fallbackStop,
 }: {
   placed: PlacedHanging[];
   look: OakLook;
-  activeStop: string;
+  fallbackStop: string;
 }) {
   const textures = useFloorTextures();
+  // 映り込みは、鑑賞中の作品の壁の灯だけ（立つ人は壁を向いていて、頭を回せる範囲では横や背後の壁は床に映らない）。
+  // 全部の灯を映り込みの数本ずつで計算すると、床が画面を占めたときに 1 フレーム 27ms かかった。
+  // 壁を入れ替えるときにシェーダーを作り直さないよう、灯の数（壁ごとの最大数）の枠を作り、値だけを入れ替える
+  const poolSlots = useMemo(() => {
+    const counts = WALLS.map(
+      (wall) => placed.filter((p) => p.wall.id === wall.id).length,
+    );
+    return Array.from({ length: Math.max(...counts) }, () =>
+      spotUniforms({ ...placed[0].spot, intensity: 0 }),
+    );
+  }, [placed]);
   const nodes = useMemo(() => {
     const backZ = WALLS[0].center[2];
     return oakFloorNodes(textures, look, {
       spills: placed.map((p) => spotUniforms(p.spill)),
-      // 映り込みは、鑑賞中の作品の壁の灯だけ（立つ人は壁を向いていて、頭を回せる範囲では横や背後の壁は床に映らない）。
-      // 全部の灯を映り込みの数本ずつで計算すると、床が画面を占めたときに 1 フレーム 27ms かかった
-      pools: (() => {
-        const wall = placed.find((p) => p.hanging.id === activeStop)?.wall.id;
-        return placed
-          .filter((p) => p.wall.id === wall)
-          .map((p) => spotUniforms(p.spot));
-      })(),
+      pools: poolSlots,
       walls: {
         minX: -ROOM.width / 2,
         maxX: ROOM.width / 2,
@@ -534,7 +561,20 @@ function Floor({
         maxZ: backZ + ROOM.depth,
       },
     });
-  }, [textures, placed, look, activeStop]);
+  }, [textures, placed, look, poolSlots]);
+  // 見て回る位置に合わせて、映り込ませる壁を選ぶ（作品と作品の中ほどで、弱めてから入れ替える）
+  useFrame(() => {
+    const id = tourRuntime.stopIds.length
+      ? tourRuntime.stopIds[realLightState().stop]
+      : fallbackStop;
+    const weight = tourRuntime.stopIds.length ? poolWeight() : 1;
+    const wall = placed.find((p) => p.hanging.id === id)?.wall.id;
+    const onWall = placed.filter((p) => p.wall.id === wall);
+    poolSlots.forEach((slot, i) => {
+      const spot = onWall[i]?.spot ?? placed[0].spot;
+      setSpotUniforms(slot, spot, onWall[i] ? weight : 0);
+    });
+  });
 
   return (
     <mesh

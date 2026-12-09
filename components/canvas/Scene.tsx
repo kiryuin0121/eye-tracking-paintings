@@ -22,7 +22,11 @@ import { type CameraOrbit, type Params, readParams } from "@/lib/params";
 import { PERF_ON } from "@/lib/perfProbe";
 import { findRailFrame } from "@/lib/railFrames";
 import { type MonaLisaFrame, placeHangings } from "@/lib/roomLayout";
+import { tourRuntime } from "@/lib/tour/runtime";
+import { stopSpotUniforms } from "@/lib/tour/stopLights";
+import { tourStops } from "@/lib/tour/stops";
 import { useDebugStore } from "@/stores/debug";
+import TourControls from "../TourControls";
 import DebugHud from "./DebugHud";
 import Effects from "./Effects";
 import Frame from "./Frame";
@@ -30,7 +34,7 @@ import GalleryRoom, { CEILING_COLOR } from "./GalleryRoom";
 import Painting from "./Painting";
 import RailFrame from "./RailFrame";
 import ReadyProbe from "./ReadyProbe";
-import StandingViewer from "./StandingViewer";
+import TourCamera from "./TourCamera";
 
 declare module "@react-three/fiber" {
   interface ThreeElements extends ThreeToJSXElements<typeof THREE> {}
@@ -172,45 +176,28 @@ export default function Scene() {
   });
   const variant = findGalleryVariant(variantId);
 
-  // 止まって鑑賞する作品（?stop=）。カメラの初期位置と、回り込める範囲の中心
+  // 止まって鑑賞する作品（一周する順）と、最初に立つ作品（?stop=）
+  const placed = useMemo(
+    () => placeHangings(variant, monaLisaFrame),
+    [variant, monaLisaFrame],
+  );
+  const stops = useMemo(() => tourStops(placed), [placed]);
+  // モナリザの絵と額縁の、材質の中で計算するスポットライト（本物の灯が照らしていない分）
+  const monaLisaSpot = useMemo(() => {
+    const mona = stops.find((s) => s.id === "mona-lisa");
+    if (!mona) throw new Error("モナリザが展示室にありません");
+    return stopSpotUniforms(mona.id, mona.spot);
+  }, [stops]);
+  const initialStop = Math.max(
+    0,
+    stops.findIndex((s) => s.id === params.stop),
+  );
   const stop = useMemo(() => {
-    const placed = placeHangings(variant, monaLisaFrame);
-    const found =
-      placed.find((p) => p.hanging.id === params.stop) ??
-      placed.find((p) => p.hanging.id === "mona-lisa");
-    if (!found) throw new Error("モナリザが展示室にありません");
-    const isMonaLisa = found.hanging.id === "mona-lisa";
-    const n = found.wall.normal;
-    // 絵の面の中心。モナリザは段階 4 までの座標どおり原点
-    const center: [number, number, number] = isMonaLisa
-      ? [0, 0, 0]
-      : [
-          found.frameBack[0] + n[0],
-          found.frameBack[1],
-          found.frameBack[2] + n[2],
-        ];
-    // 鑑賞距離: 絵の対角線のおよそ 2.25 倍（モナリザで 2.1m。ユーザーが比較画像から選んだ）。
-    // 小さい絵でも 1.2m までは下がる
-    const size = found.hanging.sizeCm;
-    const viewingDistance = Math.max(
-      120,
-      Math.hypot(size.width, size.height) * 2.25,
-    );
-    return {
-      id: found.hanging.id,
-      frame: {
-        center,
-        yaw: found.yaw,
-        // 絵の中心から、壁の左右の端（部屋の角）までの距離
-        sideRoomCm: [
-          found.wall.length / 2 + found.hanging.along,
-          found.wall.length / 2 - found.hanging.along,
-        ] as [number, number],
-      },
-      outer: found.frameOuter,
-      viewingDistance,
-    };
-  }, [variant, monaLisaFrame, params.stop]);
+    const found = stops[initialStop];
+    const outer = placed.find((p) => p.hanging.id === found.id)?.frameOuter;
+    if (!outer) throw new Error(`${found.id} が展示室にありません`);
+    return { ...found, outer };
+  }, [stops, initialStop, placed]);
   const lookAt = useMemo(() => {
     if (params.pose) return params.pose.at;
     const [x, y] = params.cam?.lookAtCm ?? [0, 0];
@@ -266,9 +253,10 @@ export default function Scene() {
         {/* 背景色は天井と同じ紺（万一、面の隙間から見えても目立たない） */}
         <color attach="background" args={[CEILING_COLOR]} />
         {standing ? (
-          <StandingViewer
-            view={stop.frame}
-            distanceCm={params.dist ?? stop.viewingDistance}
+          <TourCamera
+            stops={stops}
+            initialStop={initialStop}
+            distanceCm={params.dist}
             head={params.head}
             pinned={params.head != null || params.dist != null}
           />
@@ -289,7 +277,7 @@ export default function Scene() {
             activeStop={stop.id}
           />
           {railFrame ? (
-            <RailFrame meta={railFrame} />
+            <RailFrame meta={railFrame} spot={monaLisaSpot} />
           ) : (
             <Frame fit={fit} showGoldMask={params.goldMask} />
           )}
@@ -297,6 +285,8 @@ export default function Scene() {
             painting={painting}
             fixedLid={params.lid}
             fixedGaze={params.gaze}
+            spot={monaLisaSpot}
+            stopId="mona-lisa"
             frameLip={
               railFrame
                 ? {
@@ -330,7 +320,7 @@ export default function Scene() {
         )}
         <Effects
           // ピントの深さは立つ人の視点だけ（批評用の接写では細部を見るので外す）
-          focusTarget={standing ? stop.frame.center : null}
+          focusTarget={standing ? "tour" : null}
           depthOfField={params.dof ?? 1}
         />
         {params.debug && <DebugProbe />}
@@ -343,6 +333,9 @@ export default function Scene() {
       {params.debug && <DebugHud />}
       {!params.clean && <LoadingScreen />}
       <BgmPlayer hideButton={params.clean} />
+      {standing && (
+        <TourControls hideArrows={params.clean} requireEntry={!params.clean} />
+      )}
     </>
   );
 }
@@ -353,7 +346,11 @@ function PerfProbe() {
   const scene = useThree((state) => state.scene);
   // 材質を 1 つずつ差し替えて測るために、シーンと three を開く（?perf のときだけ）
   useLayoutEffect(() => {
-    Object.assign(window, { __scene: scene, __THREE: THREE });
+    Object.assign(window, {
+      __scene: scene,
+      __THREE: THREE,
+      __tour: tourRuntime,
+    });
   }, [scene]);
   const frame = useRef(0);
   useFrame(() => {

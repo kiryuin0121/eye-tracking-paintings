@@ -22,6 +22,7 @@ import {
   vec4,
 } from "three/tsl";
 import { RenderPipeline, Vector3, type WebGPURenderer } from "three/webgpu";
+import { tourRuntime } from "@/lib/tour/runtime";
 
 // 写真らしさの後処理。どれも「気づかれない強さ」に留める（強くすると加工した CG に見える）
 // - ブルーム: しきい値を高くし、金の稜線やニスの最も明るい光だけをにじませる
@@ -40,8 +41,8 @@ export default function Effects({
   bloomStrength?: number;
   vignette?: number;
   grain?: number;
-  // 合焦する点（部屋の座標、cm）。鑑賞している絵の中心
-  focusTarget?: [number, number, number] | null;
+  // 合焦する点（部屋の座標、cm）。"tour" は見て回る視点が決める点（鑑賞中の絵の中心、歩いている間は見ている点）
+  focusTarget?: [number, number, number] | "tour" | null;
   // ピントの深さの強さ（0 で無し、1 が標準）
   depthOfField?: number;
 }) {
@@ -125,7 +126,9 @@ export default function Effects({
   useFrame((_, delta) => {
     if (focusTarget) {
       camera.getWorldDirection(forward);
-      toTarget.set(...focusTarget).sub(camera.position);
+      if (focusTarget === "tour") toTarget.copy(tourRuntime.focus);
+      else toTarget.set(...focusTarget);
+      toTarget.sub(camera.position);
       const distance = Math.max(30, toTarget.dot(forward));
       // 目のピント合わせのように、少し遅れて追う
       const k = 1 - Math.exp(-8 * Math.min(delta, 0.1));

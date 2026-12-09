@@ -109,3 +109,19 @@ export function litSurface({
     .mul(specularScale);
   return diffuse.add(specular).mul(irradiance);
 }
+
+// 値を入れ替える（材質は作り直さない）。scale で強さを掛ける
+export function setSpotUniforms(
+  target: SpotUniforms,
+  spot: VirtualSpot,
+  scale = 1,
+) {
+  target.position.value.set(...spot.position);
+  target.direction.value
+    .set(...spot.target)
+    .sub(target.position.value)
+    .normalize();
+  target.coneCos.value = Math.cos(spot.angle);
+  target.penumbraCos.value = Math.cos(spot.angle * (1 - spot.penumbra));
+  target.radiance.value.set(spot.color).multiplyScalar(spot.intensity * scale);
+}
