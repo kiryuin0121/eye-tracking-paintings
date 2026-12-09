@@ -12,13 +12,15 @@ import {
   Vector3,
   type WebGPURenderer,
 } from "three/webgpu";
+import { createLidProfileTexture, maxLidDrop } from "@/lib/eyeLids";
 import { createVarnishEnvironmentScene } from "@/lib/galleryEnvironment";
 import { type GazeMode, SpikeGaze } from "@/lib/gaze/spikeGaze";
 import {
   craquelureNormalFile,
   type Painting as PaintingData,
 } from "@/lib/paintings";
-import { createPaintingSurface } from "@/shaders/paintingSurface";
+import type { FixedGaze } from "@/lib/params";
+import { createEyePainting } from "@/shaders/eyePainting";
 import { varnishedPanelNodes } from "@/shaders/varnishedPanel";
 import { useDebugStore } from "@/stores/debug";
 import { useViewerStore, type Vec3 } from "@/stores/viewer";
@@ -26,6 +28,12 @@ import { useViewerStore, type Vec3 } from "@/stores/viewer";
 function prepareColorTexture(texture: Texture) {
   texture.colorSpace = SRGBColorSpace;
   // 斜めから見たときに、筆致やひび割れがぼやけないように
+  texture.anisotropy = 8;
+}
+
+// 目元の層は、元の画像と同じ sRGB の値のまま合成するので、色空間の変換をしない
+function prepareLayerTexture(texture: Texture) {
+  texture.colorSpace = NoColorSpace;
   texture.anisotropy = 8;
 }
 
@@ -38,10 +46,25 @@ const MODE_OPTIONS: Record<string, GazeMode> = {
   "(d) 動いたときだけ反応": "reactive",
 };
 
+// 虹彩の中心が動ける横の範囲（目元の画像の px）。
+// 段階 3 で求めた「形が崩れない範囲」を、目の開いた範囲の中心から scale 倍に広げる（縮める）
+function horizontalRange(eye: PaintingData["eyes"][number], scale: number) {
+  const center = eye.opening.x;
+  const safe = eye.safeRange ?? {
+    minX: center - eye.opening.radiusX * 0.55,
+    maxX: center + eye.opening.radiusX * 0.55,
+  };
+  return {
+    minX: center + (safe.minX - center) * scale,
+    maxX: center + (safe.maxX - center) * scale,
+  };
+}
+
 // 絵の板。大きさは実寸（cm）で、中心が原点
 export default function Painting({
   painting,
   fixedLid = null,
+  fixedGaze = null,
   frameLip = null,
 }: {
   // 額縁の内側の縁（絵の見える範囲と、縁の頂の高さ）。縁が絵に落とす影に使う
@@ -52,17 +75,58 @@ export default function Painting({
   painting: PaintingData;
   // まぶたの開き具合を固定する（?lid=）。見た目の確認用
   fixedLid?: number | null;
+  // 視線を固定する（?gaze=）。見た目の確認用
+  fixedGaze?: FixedGaze | null;
 }) {
-  const [baseMap, eyeMap] = useTexture(
-    [painting.base.file, painting.eyeRegion.file],
-    (textures) => {
-      for (const texture of textures) prepareColorTexture(texture);
+  const layerFiles = painting.eyeLayers;
+  if (!layerFiles) throw new Error(`${painting.id} に目元の層がありません`);
+  const baseMap = useTexture(painting.base.file, prepareColorTexture);
+  // 目元の層（tools/paintings/eye_layers.py）
+  const layerMaps = useTexture(
+    {
+      under: layerFiles.under,
+      ratio: layerFiles.ratio,
+      strong: layerFiles.strong,
+      scratch: layerFiles.scratch,
+      lidRatio: layerFiles.lidRatio,
+      low: layerFiles.low,
+      ...Object.fromEntries(
+        painting.eyes.map((eye, i) => [`iris${i}`, eye.irisLayer?.file ?? ""]),
+      ),
     },
+    (textures) => {
+      for (const texture of Array.isArray(textures) ? textures : [textures])
+        prepareLayerTexture(texture);
+    },
+  ) as Record<string, Texture>;
+  const lidProfile = useMemo(
+    () => createLidProfileTexture(painting),
+    [painting],
+  );
+  useEffect(() => () => lidProfile.dispose(), [lidProfile]);
+  // 目ごとの、閉じきるまでに上まぶたを下ろす量 px
+  const maxDrops = useMemo(
+    () => painting.eyes.map((eye) => maxLidDrop(eye, painting.eyeRegion.width)),
+    [painting],
   );
 
   const surface = useMemo(
-    () => createPaintingSurface(baseMap, eyeMap, painting),
-    [baseMap, eyeMap, painting],
+    () =>
+      createEyePainting(
+        baseMap,
+        {
+          under: layerMaps.under,
+          ratio: layerMaps.ratio,
+          strong: layerMaps.strong,
+          scratch: layerMaps.scratch,
+          lidRatio: layerMaps.lidRatio,
+          low: layerMaps.low,
+          iris: painting.eyes.map((_, i) => layerMaps[`iris${i}`]),
+          lidProfile,
+        },
+        painting,
+      ),
+    [baseMap, layerMaps, lidProfile, painting],
   );
 
   // 絵の表面（ニスの艶、ひび割れの凹凸、板の反り）。shaders/varnishedPanel.ts
@@ -102,7 +166,7 @@ export default function Painting({
     [craquelureMap, varnishEnvironment, painting.physicalSizeCm, frameLip],
   );
 
-  const settings = useControls("視線（段階 1 の試作）", {
+  const settings = useControls("視線（段階 4）", {
     mode: { label: "案", options: MODE_OPTIONS, value: "physical" },
     k: {
       label: "倍率 k",
@@ -114,16 +178,33 @@ export default function Painting({
     },
     faceScan: { label: "顔をなぞる", value: true },
     blink: { label: "まばたき", value: true },
-    // 虹彩の中心が動ける範囲。目の開いた範囲（楕円）の中心から測る。
-    // 横は目ごとの横の半径に対する割合（2 つの目は横幅が違うため）、縦は px
-    rangeX: {
-      label: "横の範囲",
-      value: 0.55,
+    // 虹彩の中心が動ける横の範囲。段階 3 で求めた「形が崩れない範囲」（目の開いた範囲の中心から左右）に掛ける倍率
+    rangeScale: {
+      label: "横の範囲（倍率）",
+      // 端では虹彩が目頭・目尻で角ばるので、少し手前で止める（段階 4 の批評）
+      value: 0.85,
       min: 0,
-      max: 0.9,
-      step: 0.01,
+      max: 2,
+      step: 0.05,
     },
+    // 縦は、目の開いた範囲の中心から上下の px
     rangeY: { label: "縦の範囲 px", value: 18, min: 0, max: 60, step: 1 },
+    // いちばん下を見たとき、上まぶたが下りる量 px（弧の形のまま下ろす）
+    lidLink: {
+      label: "まぶたの連動 px",
+      value: 8,
+      min: 0,
+      max: 30,
+      step: 1,
+    },
+    lidShadow: {
+      label: "まぶたの影",
+      // 下りたまぶたの縁のすぐ下に、細くやわらかい影（段階 4 の批評）
+      value: 0.15,
+      min: 0,
+      max: 0.6,
+      step: 0.05,
+    },
   });
   const setDebug = useDebugStore((state) => state.set);
   const lastDebugWrite = useRef(0);
@@ -162,27 +243,42 @@ export default function Painting({
       eyeRadiusPx: EYEBALL_RADIUS_CM * painting.pxPerCm,
     });
 
-    // 上限をかける: 虹彩の中心が、目の開いた範囲の中心から ±range に収まるように
-    const clamp = (
-      value: number,
-      center: number,
-      range: number,
-      rest: number,
-    ) =>
-      Math.min(center + range - rest, Math.max(center - range - rest, value));
+    // 上限をかける: 虹彩の中心が、動ける範囲に収まるように（ずれは描かれた位置から測る）
     const applied = output.offsets.map((offset, i) => {
       const { iris, opening } = painting.eyes[i];
-      const x = clamp(
-        offset.x,
-        opening.x,
-        settings.rangeX * opening.radiusX,
-        iris.x,
+      const range = horizontalRange(painting.eyes[i], settings.rangeScale);
+      let targetX = iris.x + offset.x;
+      let targetY = iris.y + offset.y;
+      if (fixedGaze === "painted") {
+        targetX = iris.x;
+        targetY = iris.y;
+      } else if (fixedGaze) {
+        // -1〜1 を、範囲の端から端に読み替える
+        targetX =
+          opening.x +
+          fixedGaze.x *
+            (fixedGaze.x < 0 ? opening.x - range.minX : range.maxX - opening.x);
+        targetY = opening.y + fixedGaze.y * settings.rangeY;
+      }
+      targetX = Math.min(range.maxX, Math.max(range.minX, targetX));
+      targetY = Math.min(
+        opening.y + settings.rangeY,
+        Math.max(opening.y - settings.rangeY, targetY),
       );
-      const y = clamp(offset.y, opening.y, settings.rangeY, iris.y);
+      const x = targetX - iris.x;
+      const y = targetY - iris.y;
       surface.uniforms.offsets[i].value.set(x, y);
+      // 下を見ると、上まぶたも下りる
+      const down =
+        settings.rangeY > 0
+          ? Math.min(1, Math.max(0, (targetY - opening.y) / settings.rangeY))
+          : 0;
+      const blinkOpen = fixedLid ?? (fixedGaze ? 1 : output.lidOpen);
+      surface.uniforms.lidDrop[i].value =
+        (1 - blinkOpen) * maxDrops[i] + settings.lidLink * down;
       return { x, y };
     });
-    surface.uniforms.lidOpen.value = fixedLid ?? output.lidOpen;
+    surface.uniforms.lidShadow.value = settings.lidShadow;
 
     // 確認用の表示（?debug）へ、目ごとの角度と虹彩のずれを送る（0.15 秒ごと）
     if (clock.elapsedTime - lastDebugWrite.current > 0.15) {

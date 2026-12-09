@@ -49,6 +49,10 @@ export type EyeLayers = {
   lidSkinPx: number;
   lidEdgeInsetPx: number;
   lidEdgeSoftPx: number;
+  // 閉じるときに伸ばす肌を、閉じる線に向かって暗くする割合
+  lidRoundShade: number;
+  // 白い傷（元の色のまま上に重ねる RGBA）
+  scratch: string;
   visibleSoftTopPx: number;
   visibleSoftBottomPx: number;
 };

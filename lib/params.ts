@@ -7,6 +7,9 @@ export type CameraOrbit = {
   lookAtCm: [number, number] | null;
 };
 
+// 視線の固定（?gaze=x,y）。x, y は -1〜1 で、動ける範囲の端から端。?gaze=painted は描かれた位置
+export type FixedGaze = { x: number; y: number } | "painted";
+
 // URL の引数で表示の状態を固定する。見た目の批評で、毎回同じ画面を撮るために使う
 // 段階が進むたびに、見ている人の位置（viewer）や視線（gaze）などを足していく
 export type Params = {
@@ -18,6 +21,8 @@ export type Params = {
   debug: boolean;
   // まぶたの開き具合を固定する（?lid=0.5。1 = 開いている、0 = 閉じている）
   lid: number | null;
+  // 視線を固定する（?gaze=-1,0 で左の端、?gaze=painted で描かれた位置）。まばたきも止める
+  gaze: FixedGaze | null;
   // 空間の案（?gallery=a）
   gallery: string | null;
   // カメラを引いて、台座と壁紙まで見せる（?wide）。参考画像との比較用
@@ -47,6 +52,15 @@ function readOrbit(query: URLSearchParams): CameraOrbit | null {
   };
 }
 
+function readGaze(query: URLSearchParams): FixedGaze | null {
+  const raw = query.get("gaze");
+  if (!raw) return null;
+  if (raw === "painted") return "painted";
+  const [x, y] = raw.split(",").map(Number);
+  if (!Number.isFinite(x)) return null;
+  return { x, y: Number.isFinite(y) ? y : 0 };
+}
+
 function readNumber(query: URLSearchParams, key: string): number | null {
   const raw = query.get(key);
   if (raw === null) return null;
@@ -61,6 +75,7 @@ export function readParams(): Params {
     forceWebGL: query.has("webgl"),
     debug: query.has("debug"),
     lid: readNumber(query, "lid"),
+    gaze: readGaze(query),
     gallery: query.get("gallery"),
     wide: query.has("wide"),
     cam: readOrbit(query),

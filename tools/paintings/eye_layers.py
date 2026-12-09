@@ -21,6 +21,8 @@
 座標は目元の画像の px（左上が原点）。まぶたの線は 3 次ベジェで、端の 2 点（目尻と目頭）を共有する。
 """
 
+# 段階 4 から、まぶたの動かし方（線を弧のまま下ろす、閉じるにつれて縁をぼかす）は shaders/eyePainting.ts が正。
+# この preview のまばたきは段階 3 の作り方のまま
 import json
 import sys
 from pathlib import Path
@@ -56,7 +58,7 @@ CRACK_MIN_PX = 30
 FILL_MARGIN_PX = 8
 LID_SHADOW_PX = 12.0
 # 閉じるときに伸ばす肌を、閉じる線に向かって暗くする割合
-LID_ROUND_SHADE = 0.15
+LID_ROUND_SHADE = 0.22
 # 可動範囲の目安: 虹彩の中心の上下で、目の開いた高さが最大の高さのこの割合以上ある所まで
 SAFE_OPENING_RATIO = 0.8
 
@@ -83,6 +85,13 @@ def lerp_lid(lids: dict, openness: float) -> np.ndarray:
     cl = np.asarray(lids["closed"], float)
     c = cl + (up - cl) * openness
     return bezier(a, c[0], c[1], b)
+
+
+def lid_now_profile(lids: dict, openness: float, width: int) -> np.ndarray:
+    """開き具合でのいまの上まぶたの線（列ごとの y）。開いた線と閉じた線の列ごとの y を補間する（段階 4 のシェーダーと同じ）。"""
+    up = column_profile(lid_curve(lids, "upper"), width)
+    cl = column_profile(lid_curve(lids, "closed"), width)
+    return cl + (up - cl) * openness
 
 
 def column_profile(curve: np.ndarray, width: int) -> np.ndarray:
@@ -330,7 +339,8 @@ def build_layers(config, image):
         fixed_ratio = fixed_ratio * (1 - replace[..., None]) + np.power(skin, 0.85) * replace[..., None]
         # 閉じたまぶたが覆う所（目の開いた範囲）は、まぶたの肌として、ひびの網を全体に写す
         cover = gaussian_filter((opening > 0.3).astype(float), 3.0)[..., None]
-        lid_ratio = lid_ratio * (1 - cover) + skin * cover
+        # 閉じたまぶたのひびは、周りの肌より薄く見えやすい（明るい面の上で平らに見える）ので少し強める
+        lid_ratio = lid_ratio * (1 - cover) + np.power(skin, 1.3) * cover
         print(side, f"iris lum {iris_lum:.3f} sclera lum {sclera_lum:.3f}")
 
     layers["under"] = under
@@ -371,7 +381,7 @@ def lower_lid(out_low, layers, lids, openness):
     low = layers["low"]
     h, w = out_low.shape[:2]
     yo = np.nan_to_num(column_profile(lid_curve(lids, "upper"), w), nan=-1e9)[None, :]
-    yn = np.nan_to_num(column_profile(lerp_lid(lids, openness), w), nan=-1e9)[None, :]
+    yn = np.nan_to_num(lid_now_profile(lids, openness, w), nan=-1e9)[None, :]
     bottom = np.nan_to_num(column_profile(lid_curve(lids, "lower"), w), nan=1e9)[None, :]
     ys = np.arange(h, dtype=float)[:, None]
     shift = np.maximum(yn - yo, 0)
@@ -404,7 +414,7 @@ def composite(layers: dict, eyes: list, offsets: list, openness: float) -> np.nd
     out = under * ratio
     for eye, offset in zip(eyes, offsets):
         lids = eye["lids"]
-        top_now = column_profile(lerp_lid(lids, openness), w)
+        top_now = lid_now_profile(lids, openness, w)
         bottom = column_profile(lid_curve(lids, "lower"), w)
         visible = soft_between(top_now, bottom, (h, w), VISIBLE_SOFT_TOP_PX, VISIBLE_SOFT_BOTTOM_PX)
         moved = paste(out, layers[f"iris-{eye['side']}"], layers[f"origin-{eye['side']}"], offset)
