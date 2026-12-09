@@ -1,7 +1,11 @@
 // 素材のクレジット表示。CC BY の素材は、使っている場所で作者と出典を示す必要がある（docs/credits.md）
 export default function Credits() {
   return (
-    <p className="pointer-events-auto fixed right-2 bottom-1 max-w-[70vw] text-right text-[10px] text-white/35 leading-tight">
+    // 読み込み画面の右下に出す（2026-12-10 のユーザーの判断: 展示室の画面ではスマホに入る場所が無いので、PC もそろえる）
+    <p
+      className="pointer-events-auto absolute right-3 max-w-[80vw] text-right text-[10px] text-white/45 leading-tight"
+      style={{ bottom: "calc(env(safe-area-inset-bottom) + 0.5rem)" }}
+    >
       額縁:{" "}
       <a
         className="underline decoration-white/20 hover:text-white/70"

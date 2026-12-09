@@ -11,8 +11,12 @@ import {
 import { Leva, useControls } from "leva";
 import { Suspense, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three/webgpu";
-import BgmPlayer from "@/components/BgmPlayer";
-import Credits from "@/components/Credits";
+import EntryModal from "@/components/EntryModal";
+import ExhibitControls from "@/components/ExhibitControls";
+import GazePlot from "@/components/GazePlot";
+
+window.location.search.includes("trackbench");
+
 import LoadingScreen from "@/components/LoadingScreen";
 import ViewerInput from "@/components/ViewerInput";
 import { FANCY_FRAME_02, fitFrame } from "@/lib/frameFit";
@@ -25,7 +29,9 @@ import { type MonaLisaFrame, placeHangings } from "@/lib/roomLayout";
 import { tourRuntime } from "@/lib/tour/runtime";
 import { stopSpotUniforms } from "@/lib/tour/stopLights";
 import { tourStops } from "@/lib/tour/stops";
+import { trackerStats } from "@/lib/tracking/faceTracker";
 import { useDebugStore } from "@/stores/debug";
+import { useViewerStore } from "@/stores/viewer";
 import PerfHud from "../PerfHud";
 import TourControls from "../TourControls";
 import AdaptiveResolution from "./AdaptiveResolution";
@@ -334,11 +340,12 @@ export default function Scene() {
       </Canvas>
       {/* 調整用の操作パネルは、確認用の表示（?debug）のときだけ出す */}
       <Leva hidden={!params.debug || params.clean} />
-      <ViewerInput debug={params.debug} hideButtons={params.clean} />
-      {railFrame && !params.clean && <Credits />}
+      <ViewerInput debug={params.debug} />
       {params.debug && <DebugHud />}
+      {params.debug && <GazePlot />}
       {!params.clean && <LoadingScreen />}
-      <BgmPlayer hideButton={params.clean} />
+      {!params.clean && <EntryModal />}
+      <ExhibitControls hidden={params.clean} />
       {PERF_ON && <PerfHud />}
       {standing && (
         <TourControls hideArrows={params.clean} requireEntry={!params.clean} />
@@ -358,6 +365,8 @@ function PerfProbe() {
       __THREE: THREE,
       __tour: tourRuntime,
       __gl: gl,
+      __viewer: useViewerStore,
+      __tracker: trackerStats,
     });
   }, [scene, gl]);
   const frame = useRef(0);

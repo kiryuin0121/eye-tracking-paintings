@@ -1,5 +1,6 @@
 "use client";
 
+import { trackerStats } from "@/lib/tracking/faceTracker";
 import { useDebugStore } from "@/stores/debug";
 import { useViewerStore } from "@/stores/viewer";
 
@@ -8,7 +9,7 @@ const EYE_LABELS = ["左の目（画像の左）", "右の目（画像の右）"
 // 確認用の表示（?debug）。描画の方式、fps、見ている人の位置（cm）、目ごとの角度と虹彩のずれ
 export default function DebugHud() {
   const { backend, fps, textures, eyes } = useDebugStore();
-  const { source, present, position } = useViewerStore();
+  const { source, present, position, looking, gazeHit } = useViewerStore();
   const round = (value: number) => value.toFixed(1);
 
   return (
@@ -19,6 +20,18 @@ export default function DebugHud() {
       <div>
         {source} {present ? "●" : "○"} x {round(position.x)} y{" "}
         {round(position.y)} z {round(position.z)} cm
+      </div>
+      {source === "camera" && (
+        <div>
+          推論 {trackerStats.delegate} / {trackerStats.rate} 回/秒 / 1 回{" "}
+          {round(trackerStats.inferMs)} ms
+        </div>
+      )}
+      <div>
+        画面を{looking ? "見ている" : "見ていない"}
+        {gazeHit
+          ? `（視線の当たる点 x ${round(gazeHit.x)} y ${round(gazeHit.y)} cm）`
+          : ""}
       </div>
       {eyes.map((eye, i) => (
         <div key={EYE_LABELS[i]}>
