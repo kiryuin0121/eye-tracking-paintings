@@ -15,6 +15,42 @@ export type EyeGeometry = {
   iris: { x: number; y: number; radius: number };
   // 目の開いた範囲（楕円）
   opening: { x: number; y: number; radiusX: number; radiusY: number };
+  // まぶたの線（3 次ベジェ）。corners は目尻と目頭で、3 本の線が共有する。
+  // upper / lower は開いた状態の上下のまぶた、closed は閉じきったときの上まぶた。各 2 つの制御点
+  lids?: {
+    corners: Point[];
+    upper: Point[];
+    lower: Point[];
+    closed: Point[];
+  };
+  // 動く虹彩の層（tools/paintings/eye_layers.py）。x, y は目元の画像での左上の位置、size は一辺の px
+  irisLayer?: { file: string; x: number; y: number; size: number };
+  // 虹彩の中心を置いても形が崩れない横の範囲（目元の画像の px）。段階 4 で可動範囲を決める目安
+  safeRange?: { minX: number; maxX: number };
+};
+
+// [x, y]。JSON から読むので配列の型にしておく
+type Point = number[];
+
+// 目元を動かすための層（段階 3。tools/paintings/eye_layers.py）
+// 色 = なめらかな成分 L × 細かい成分の比 R。動くのは L だけで、R は表面に固定する（ひびは虹彩と一緒に滑らない）
+// 合成の順: 下地 under × ratio → 虹彩（自分の粒を持つ RGBA）→ まぶた（low を下ろす。× lidRatio）→ × strong
+// 比の画像は 0〜2 を 0〜1 に詰めて保存してある（読んだら 2 倍する）
+export type EyeLayers = {
+  under: string;
+  ratio: string;
+  // 白い傷と線状のひび。どの層の上でも元の位置に掛かる
+  strong: string;
+  // 閉じたまぶたが覆う所の比（頬のひびの網を写したもの）
+  lidRatio: string;
+  // まぶたを下ろすときに読む、元のなめらかな成分
+  low: string;
+  lidBandPx: number;
+  lidSkinPx: number;
+  lidEdgeInsetPx: number;
+  lidEdgeSoftPx: number;
+  visibleSoftTopPx: number;
+  visibleSoftBottomPx: number;
 };
 
 // 1 枚の絵の設定。tools/paintings/prepare.py が data/paintings/<id>.json に書き出す
@@ -34,6 +70,7 @@ export type Painting = {
     height: number;
     rect: NormalizedRect;
   };
+  eyeLayers?: EyeLayers;
 };
 
 // 展示する順番。真珠の耳飾りの少女と kiritan は段階 9・10 で足す
