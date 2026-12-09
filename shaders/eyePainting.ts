@@ -48,6 +48,10 @@ const smoothMin = (a: FloatNode, b: FloatNode, k: number) => {
 const LID_MEET_PX = 8;
 // 閉じきったとき、下ろした暗い帯を肌の色に寄せる割合（帯のままだと、細く濃い切り抜きの線に見える）
 const LID_BAND_LIGHTEN = 0.5;
+// まぶたの陰の色ごとの強さ（赤は弱く、青は強く暗くして、赤茶の陰にする）
+const LID_SHADE_TINT = vec3(0.8, 1, 1.25);
+// 目頭・目尻から、まぶたを下ろす量が満ちるまでの幅 px
+const LID_CORNER_TAPER_PX = 36;
 // 下ろした量がこの px に届くまでに、まぶたの陰影を効かせ切る
 const LID_GROW_PX = 10;
 // 閉じたまぶたの、しわの側のゆるい陰と、面全体を暗くする量
@@ -119,7 +123,14 @@ export function createEyePainting(
       // 弧のまま同じ量を下ろすと、両端が先に下まぶたに当たって目頭・目尻から閉じ（鉤の形）、
       // 開きに比例させると途中で縁がまっすぐになる。平方根はその間で、弧を保ったまま両端が遅れて動く
       const gap = max(closed.sub(upper), 0);
-      const cornerTaper = gap.div(Math.max(maxDrop[i], 1)).clamp(0, 1).sqrt();
+      // 目頭・目尻の近く（描かれた角の影）は、さらに動きを弱める。右の目の目頭は影が広く、縁が肌の上へはみ出したため
+      const cornerTaper = gap
+        .div(Math.max(maxDrop[i], 1))
+        .clamp(0, 1)
+        .sqrt()
+        .mul(
+          smooth01(min(qx.sub(x0), float(x1).sub(qx)).div(LID_CORNER_TAPER_PX)),
+        );
       const drop = uniforms.lidDrop[i].mul(cornerTaper);
       const offset = uniforms.offsets[i];
       // いまの上まぶたの線: 開いた線を弧の形のまま下ろし、閉じた線（下まぶた）に当たったら沿わせる。
@@ -191,18 +202,21 @@ export function createEyePainting(
         closing.mul(LID_BAND_LIGHTEN).mul(inBand),
       )
         .mul(
-          float(1).sub(
-            float(constants.lidRoundShade)
-              .mul(mix(t.mul(t), float(1), inBand))
-              // しわの側にもゆるい陰を足して、上・中央・閉じる線の丸みを作る
-              .add(
-                float(LID_CREASE_SHADE)
-                  .mul(closing)
-                  .mul(float(1).sub(t).pow(2)),
-              )
-              // 閉じた面は、周りの肌より明るく浮きやすい
-              .add(float(LID_CLOSED_DARKEN).mul(closing))
-              .mul(grow),
+          // 陰は黒でなく肌の陰の色（赤茶）へ寄せる。黄土色の肌を一様に暗くすると、オリーブ色に転ぶ
+          vec3(1).sub(
+            LID_SHADE_TINT.mul(
+              float(constants.lidRoundShade)
+                .mul(mix(t.mul(t), float(1), inBand))
+                // しわの側にもゆるい陰を足して、上・中央・閉じる線の丸みを作る
+                .add(
+                  float(LID_CREASE_SHADE)
+                    .mul(closing)
+                    .mul(float(1).sub(t).pow(2)),
+                )
+                // 閉じた面は、周りの肌より明るく浮きやすい
+                .add(float(LID_CLOSED_DARKEN).mul(closing))
+                .mul(grow),
+            ),
           ),
         )
         .toVar();
