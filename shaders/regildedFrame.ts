@@ -9,7 +9,6 @@ import {
   min,
   mix,
   mx_cell_noise_float,
-  mx_noise_float,
   normalMap,
   positionLocal,
   smoothstep,
@@ -20,6 +19,7 @@ import {
   vertexColor,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
+import { noise4, project3 } from "./noiseTexture";
 
 // 彫刻の額縁（Green Man のスキャンから組み立てたもの）に、金箔を貼り直した素材。
 // スキャン元は焦げ茶の木地なので、色の画像から金箔の範囲を見分ける方法は使わず、
@@ -57,30 +57,19 @@ function gildingSurface() {
     min(local.y, float(1).sub(local.y)),
   ).mul(leafSize);
   // 重なりの幅は場所ごとにばらつく（0.3〜1.2mm）
-  const overlap = mx_noise_float(p.mul(0.8)).mul(0.045).add(0.075);
+  // ノイズは前もって計算したテクスチャから読む（shaders/noiseTexture.ts）。2 つ組のノイズは 1 回で読む
+  const q = project3(p);
+  const overlap = noise4(q.mul(0.8)).x.mul(0.045).add(0.075);
   const seam = float(1).sub(smoothstep(0.0, overlap, edge));
   // 画面の 1 画素に当たる大きさ（cm）。周期がそれより細かい凹凸は、ちらつくだけなので弱める
   const footprint = length(fwidth(p));
   const mid = float(1).sub(smoothstep(0.05, 0.15, footprint));
   const grain = float(1).sub(smoothstep(0.008, 0.025, footprint));
   // 細かな凹凸: 彫り直しの刃跡と研ぎむら（数 mm）と、方向の無い石膏の粒（しわは金紙に見えるので避ける）
-  const fine = vec2(
-    mx_noise_float(p.mul(1.6)),
-    mx_noise_float(p.mul(1.6).add(9.7)),
-  )
-    .mul(0.03)
-    .add(
-      vec2(
-        mx_noise_float(p.mul(5.0)),
-        mx_noise_float(p.mul(5.0).add(17.3)),
-      ).mul(mid.mul(0.02)),
-    )
-    .add(
-      vec2(
-        mx_noise_float(p.mul(42.0)),
-        mx_noise_float(p.mul(42.0).add(5.1)),
-      ).mul(grain.mul(0.05)),
-    );
+  const fine = noise4(q.mul(1.6).add(vec2(9.7, 3.3)))
+    .xy.mul(0.03)
+    .add(noise4(q.mul(5.0).add(vec2(17.3, 6.1))).xy.mul(mid.mul(0.02)))
+    .add(noise4(q.mul(42.0).add(vec2(5.1, 11.9))).xy.mul(grain.mul(0.05)));
   // 箔 1 枚ごとのわずかな傾き
   const tilt = vec2(leafRandom, leafRandom2).sub(0.5).mul(0.03);
   return {
@@ -90,7 +79,11 @@ function gildingSurface() {
     roughness: leafRandom2.sub(0.5).mul(0.08).add(seam.mul(0.06)),
     microNormal: fine.add(tilt),
     // 摩耗の場所（磨かれる頂のうち、どこまで下地がのぞくか）の大きなむら
-    wearPatches: smoothstep(0.35, 0.7, mx_noise_float(p.mul(0.45).add(3.1))),
+    wearPatches: smoothstep(
+      0.35,
+      0.7,
+      noise4(q.mul(0.45).add(vec2(3.1, 3.1))).y,
+    ),
   };
 }
 
@@ -146,17 +139,16 @@ export function regildedFrameNodes(
   const cavity = float(1).sub(ao);
 
   // 凸の頂: 法線の「発散」（左右で法線が外へ開いていく所 = 盛り上がりの頂上）。
-  // 法線の傾きの大きさで決めると斜面まで全部が「頂」になってしまうので、傾きの変化で見る
+  // 法線の傾きの大きさで決めると斜面まで全部が「頂」になってしまうので、傾きの変化で見る。
+  // 磨きは曲率の高い小さな頂だけ（広い丸みまで磨くと、丸いスキャンの形に光の筋が伸びて濡れた蝋に見える）。
+  // （前もって画像にする案は、別のテクスチャを読む分かえって重かった。同じ法線の画像の近い所を読むのは安い）
   const normalAt = (du: number, dv: number) =>
     texture(maps.normal, uv().add(vec2(du, dv)))
       .xyz.mul(2)
       .sub(1);
-  const du = 2.5 / 4096;
-  const dv = 2.5 / 1024;
-  const divergence = normalAt(du, 0)
-    .x.sub(normalAt(-du, 0).x)
-    .add(normalAt(0, dv).y.sub(normalAt(0, -dv).y));
-  // 磨きは曲率の高い小さな頂だけ（広い丸みまで磨くと、丸いスキャンの形に光の筋が伸びて濡れた蝋に見える）
+  const divergence = normalAt(2.5 / 4096, 0)
+    .x.sub(normalAt(-2.5 / 4096, 0).x)
+    .add(normalAt(0, 2.5 / 1024).y.sub(normalAt(0, -2.5 / 1024).y));
   const polish = smoothstep(0.16, 0.55, divergence).mul(
     smoothstep(0.85, 0.97, ao),
   );
@@ -210,16 +202,17 @@ export function gildedMouldingNodes() {
   const streakWear = smoothstep(
     0.3,
     0.65,
-    mx_noise_float(vec3(along.x.mul(0.35), along.y.mul(6), 1.7)),
+    noise4(vec2(along.x.mul(0.35), along.y.mul(6)).add(vec2(1.7, 0.4))).x,
   );
   // 手で削った縁のわずかなうねり（長さ方向に数十 cm の周期で、断面の向きがわずかに揺れる）
-  const undulation = vec2(
-    mx_noise_float(p.mul(0.12).add(2.2)),
-    mx_noise_float(p.mul(0.12).add(8.8)),
-  ).mul(0.035);
+  const undulation = noise4(project3(p).mul(0.12).add(vec2(2.2, 8.8))).xy.mul(
+    0.035,
+  );
   // 長さの方向の、ゆるい明るさのむら（数十 cm 周期。手で貼った箔と、くすみの差）
   const lengthTone = float(0.92).add(
-    mx_noise_float(vec3(along.x.mul(0.08), along.y.mul(0.3), 4.2)).mul(0.12),
+    noise4(vec2(along.x.mul(0.08), along.y.mul(0.3)).add(vec2(4.2, 7.3))).y.mul(
+      0.12,
+    ),
   );
   const { colorNode, metalnessNode, roughnessNode, emissiveNode } = finish({
     tone: surface.tone.mul(lengthTone),

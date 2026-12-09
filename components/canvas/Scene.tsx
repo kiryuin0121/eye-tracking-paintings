@@ -1,6 +1,6 @@
 "use client";
 
-import { OrbitControls } from "@react-three/drei";
+import { OrbitControls, Stats } from "@react-three/drei";
 import {
   Canvas,
   extend,
@@ -18,16 +18,19 @@ import ViewerInput from "@/components/ViewerInput";
 import { FANCY_FRAME_02, fitFrame } from "@/lib/frameFit";
 import { findGalleryVariant, galleryVariants } from "@/lib/galleryVariants";
 import { findPainting } from "@/lib/paintings";
-import { type CameraOrbit, readParams } from "@/lib/params";
+import { type CameraOrbit, type Params, readParams } from "@/lib/params";
+import { PERF_ON } from "@/lib/perfProbe";
 import { findRailFrame } from "@/lib/railFrames";
+import { type MonaLisaFrame, placeHangings } from "@/lib/roomLayout";
 import { useDebugStore } from "@/stores/debug";
 import DebugHud from "./DebugHud";
 import Effects from "./Effects";
 import Frame from "./Frame";
-import Gallery from "./Gallery";
+import GalleryRoom, { CEILING_COLOR } from "./GalleryRoom";
 import Painting from "./Painting";
 import RailFrame from "./RailFrame";
 import ReadyProbe from "./ReadyProbe";
+import StandingViewer from "./StandingViewer";
 
 declare module "@react-three/fiber" {
   interface ThreeElements extends ThreeToJSXElements<typeof THREE> {}
@@ -36,24 +39,48 @@ declare module "@react-three/fiber" {
 // biome-ignore lint/suspicious/noExplicitAny: three/webgpu の名前空間は extend の型に合わないため
 extend(THREE as any);
 
-// カメラの初期位置。既定では、額縁（実寸 cm）が画面に収まる距離の正面に置く。
+// 鑑賞する作品の前の座標系: 絵の中心（部屋の座標）と、壁の向き（y 軸まわりの回転）
+type ViewFrame = { center: [number, number, number]; yaw: number };
+
+// 鑑賞する作品の前の座標（右・上・手前、cm）から部屋の座標へ
+function fromViewFrame(frame: ViewFrame, x: number, y: number, z: number) {
+  const c = Math.cos(frame.yaw);
+  const s = Math.sin(frame.yaw);
+  return new THREE.Vector3(
+    frame.center[0] + x * c + z * s,
+    frame.center[1] + y,
+    frame.center[2] - x * s + z * c,
+  );
+}
+
+// 批評用のカメラの初期位置。額縁（実寸 cm）が画面に収まる距離の正面に置く。
 // ?cam=横の角度,縦の角度,距離 で、批評用の決まった構図に固定できる（角度は度、距離は cm）。
-// 段階 5 で、見ている人の頭の位置に合わせる視錐台（HeadCoupledCamera）と組み合わせる
+// ?eye=x,y,z&at=x,y,z では、部屋の座標にそのまま置く（部屋の全景や角を撮る）
 function InitialCamera({
   width,
   height,
   margin = 1.3,
   orbit,
+  frame,
+  pose,
 }: {
   width: number;
   height: number;
   margin?: number;
   orbit: CameraOrbit | null;
+  frame: ViewFrame;
+  pose: Params["pose"];
 }) {
   const camera = useThree((state) => state.camera) as THREE.PerspectiveCamera;
   const size = useThree((state) => state.size);
 
   useLayoutEffect(() => {
+    if (pose) {
+      camera.position.set(...pose.eye);
+      camera.lookAt(...pose.at);
+      camera.updateProjectionMatrix();
+      return;
+    }
     const halfV = THREE.MathUtils.degToRad(camera.fov) / 2;
     const aspect = size.width / size.height;
     const halfH = Math.atan(Math.tan(halfV) * aspect);
@@ -65,14 +92,17 @@ function InitialCamera({
     const elevation = THREE.MathUtils.degToRad(orbit?.elevationDeg ?? 0);
     const distance = orbit?.distanceCm ?? fitDistance;
     const [tx, ty] = orbit?.lookAtCm ?? [0, 0];
-    camera.position.set(
-      tx + distance * Math.cos(elevation) * Math.sin(azimuth),
-      ty + distance * Math.sin(elevation),
-      distance * Math.cos(elevation) * Math.cos(azimuth),
+    camera.position.copy(
+      fromViewFrame(
+        frame,
+        tx + distance * Math.cos(elevation) * Math.sin(azimuth),
+        ty + distance * Math.sin(elevation),
+        distance * Math.cos(elevation) * Math.cos(azimuth),
+      ),
     );
-    camera.lookAt(tx, ty, 0);
+    camera.lookAt(fromViewFrame(frame, tx, ty, 0));
     camera.updateProjectionMatrix();
-  }, [camera, size, width, height, margin, orbit]);
+  }, [camera, size, width, height, margin, orbit, frame, pose]);
 
   return null;
 }
@@ -101,22 +131,6 @@ function DebugProbe() {
   return null;
 }
 
-const deg = THREE.MathUtils.degToRad;
-
-// 絵を鑑賞する人の視点で動ける範囲（cm と度）。
-// - 距離: 身を乗り出して寄る（70cm）〜 数歩下がって全体を眺める（520cm。縦長のスマホで額縁全体が収まる距離を含む）。
-//   これより寄ると、スキャンした彫刻の解像度の限界（丸い葉先、粘土のような柔らかさ）が見える
-// - 左右: 絵の前で少し横へ移る程度（±25 度）
-// - 上下: 直立した目の高さから、かがむ・背伸びする程度（±18 度）
-const VIEWER_LIMITS = {
-  minDistance: 70,
-  maxDistance: 520,
-  minAzimuthAngle: -deg(25),
-  maxAzimuthAngle: deg(25),
-  minPolarAngle: deg(90 - 18),
-  maxPolarAngle: deg(90 + 18),
-};
-
 // 批評用の撮影（?cam、?wide）では、額縁の角への接写や深い斜めも撮れるよう広げる
 const REVIEW_LIMITS = {
   // 目元の拡大（段階 4 の批評）では 10cm 前後まで寄る
@@ -141,8 +155,14 @@ export default function Scene() {
     () => fitFrame(FANCY_FRAME_02, painting.physicalSizeCm),
     [painting.physicalSizeCm],
   );
-  const frameOuter = railFrame?.outerCm ?? fit.outerCm;
-  const frameBackZ = railFrame?.backZ ?? -FANCY_FRAME_02.canvas.z * fit.scale;
+  const monaLisaFrame: MonaLisaFrame = useMemo(() => {
+    const backZ = railFrame?.backZ ?? -FANCY_FRAME_02.canvas.z * fit.scale;
+    return {
+      outerCm: railFrame?.outerCm ?? fit.outerCm,
+      backZ,
+      frontZ: railFrame?.frontZ ?? backZ + 5,
+    };
+  }, [railFrame, fit]);
   const { variantId } = useControls("空間（段階 2）", {
     variantId: {
       label: "案",
@@ -152,39 +172,121 @@ export default function Scene() {
   });
   const variant = findGalleryVariant(variantId);
 
+  // 止まって鑑賞する作品（?stop=）。カメラの初期位置と、回り込める範囲の中心
+  const stop = useMemo(() => {
+    const placed = placeHangings(variant, monaLisaFrame);
+    const found =
+      placed.find((p) => p.hanging.id === params.stop) ??
+      placed.find((p) => p.hanging.id === "mona-lisa");
+    if (!found) throw new Error("モナリザが展示室にありません");
+    const isMonaLisa = found.hanging.id === "mona-lisa";
+    const n = found.wall.normal;
+    // 絵の面の中心。モナリザは段階 4 までの座標どおり原点
+    const center: [number, number, number] = isMonaLisa
+      ? [0, 0, 0]
+      : [
+          found.frameBack[0] + n[0],
+          found.frameBack[1],
+          found.frameBack[2] + n[2],
+        ];
+    // 鑑賞距離: 絵の対角線のおよそ 2.25 倍（モナリザで 2.1m。ユーザーが比較画像から選んだ）。
+    // 小さい絵でも 1.2m までは下がる
+    const size = found.hanging.sizeCm;
+    const viewingDistance = Math.max(
+      120,
+      Math.hypot(size.width, size.height) * 2.25,
+    );
+    return {
+      id: found.hanging.id,
+      frame: {
+        center,
+        yaw: found.yaw,
+        // 絵の中心から、壁の左右の端（部屋の角）までの距離
+        sideRoomCm: [
+          found.wall.length / 2 + found.hanging.along,
+          found.wall.length / 2 - found.hanging.along,
+        ] as [number, number],
+      },
+      outer: found.frameOuter,
+      viewingDistance,
+    };
+  }, [variant, monaLisaFrame, params.stop]);
+  const lookAt = useMemo(() => {
+    if (params.pose) return params.pose.at;
+    const [x, y] = params.cam?.lookAtCm ?? [0, 0];
+    return fromViewFrame(stop.frame, x, y, 0).toArray() as [
+      number,
+      number,
+      number,
+    ];
+  }, [params.pose, params.cam, stop.frame]);
+  // 批評用の撮影（?cam、?wide、?eye）以外は、立つ人の視点
+  const standing = !params.pose && !params.cam && !params.wide;
+  const limits = params.pose
+    ? {
+        ...REVIEW_LIMITS,
+        minAzimuthAngle: -Infinity,
+        maxAzimuthAngle: Infinity,
+      }
+    : REVIEW_LIMITS;
+
   return (
     <>
       <Canvas
+        // 描画の細かさの上限は 1.25（2026-12-10）。1.5 だと、シェーダーを軽くしても寄った位置で 60fps に収まらなかった。
+        // 寄れるのは絵から 1m までなので、細かさの差は目立たない（ユーザーの見立て）。?dpr= で比較用に変えられる
+        dpr={params.dpr ?? [1, 1.25]}
         // 長さの単位は cm
         shadows="percentage"
         onCreated={({ gl }) => {
           // 絵の色をなるべく変えずに、明るいところを自然に丸めるトーンマッピング
           gl.toneMapping = THREE.NeutralToneMapping;
         }}
-        camera={{ fov: 35, near: 1, far: 5000, position: [0, 0, 300] }}
+        // 画角: 立つ人の視点は縦 55°（絵と台座と左右の壁紙まで見える。ユーザーが比較画像から選んだ）。
+        // 批評用の接写は段階 2〜4 と同じ 35°
+        camera={{
+          fov: params.fov ?? (standing ? 55 : 35),
+          near: 1,
+          far: 5000,
+          position: [0, 0, 300],
+        }}
         // WebGPU 非対応のブラウザでは WebGL2 に自動で切り替わる。?webgl で WebGL2 を強制する
         gl={async (props) => {
           const renderer = new THREE.WebGPURenderer({
             // biome-ignore lint/suspicious/noExplicitAny: R3F の既定の引数と WebGPURenderer の引数の型が合わないため
             ...(props as any),
             forceWebGL: params.forceWebGL,
+            trackTimestamp: PERF_ON,
           });
           await renderer.init();
           return renderer;
         }}
       >
-        <color attach="background" args={["#05070d"]} />
-        <InitialCamera
-          orbit={params.cam}
-          width={frameOuter.width}
-          height={frameOuter.height}
-          margin={params.wide ? 2.2 : 1.25}
-        />
+        {PERF_ON && <PerfProbe />}
+        {/* 背景色は天井と同じ紺（万一、面の隙間から見えても目立たない） */}
+        <color attach="background" args={[CEILING_COLOR]} />
+        {standing ? (
+          <StandingViewer
+            view={stop.frame}
+            distanceCm={params.dist ?? stop.viewingDistance}
+            head={params.head}
+            pinned={params.head != null || params.dist != null}
+          />
+        ) : (
+          <InitialCamera
+            orbit={params.cam}
+            frame={stop.frame}
+            pose={params.pose}
+            width={stop.outer.width}
+            height={stop.outer.height}
+            margin={params.wide ? 2.2 : 1.25}
+          />
+        )}
         <Suspense fallback={null}>
-          <Gallery
+          <GalleryRoom
             variant={variant}
-            frameOuterCm={frameOuter}
-            frameBackZ={frameBackZ}
+            monaLisa={monaLisaFrame}
+            activeStop={stop.id}
           />
           {railFrame ? (
             <RailFrame meta={railFrame} />
@@ -206,23 +308,33 @@ export default function Scene() {
           />
           <ReadyProbe />
         </Suspense>
-        {/* ズーム（ホイール・ピンチ）と、角度の回転（ドラッグ）。範囲は VIEWER_LIMITS（批評用の ?cam と ?wide では緩める） */}
-        <OrbitControls
-          makeDefault
-          target={[
-            params.cam?.lookAtCm?.[0] ?? 0,
-            params.cam?.lookAtCm?.[1] ?? 0,
-            0,
-          ]}
-          enablePan={false}
-          enableDamping
-          dampingFactor={0.06}
-          rotateSpeed={0.45}
-          zoomSpeed={0.7}
-          {...(params.cam || params.wide ? REVIEW_LIMITS : VIEWER_LIMITS)}
+        {/* 批評用の撮影では、絵を中心に回り込むカメラ */}
+        {!standing && (
+          <OrbitControls
+            makeDefault
+            target={lookAt}
+            enablePan={false}
+            enableDamping
+            dampingFactor={0.06}
+            rotateSpeed={0.45}
+            zoomSpeed={0.7}
+            {...limits}
+            // 回り込める左右の範囲は、鑑賞する作品の壁の向きを中心にする
+            minAzimuthAngle={
+              limits.minAzimuthAngle + (params.pose ? 0 : stop.frame.yaw)
+            }
+            maxAzimuthAngle={
+              limits.maxAzimuthAngle + (params.pose ? 0 : stop.frame.yaw)
+            }
+          />
+        )}
+        <Effects
+          // ピントの深さは立つ人の視点だけ（批評用の接写では細部を見るので外す）
+          focusTarget={standing ? stop.frame.center : null}
+          depthOfField={params.dof ?? 1}
         />
-        <Effects />
         {params.debug && <DebugProbe />}
+        <Stats />
       </Canvas>
       {/* 調整用の操作パネルは、確認用の表示（?debug）のときだけ出す */}
       <Leva hidden={!params.debug || params.clean} />
@@ -233,4 +345,33 @@ export default function Scene() {
       <BgmPlayer hideButton={params.clean} />
     </>
   );
+}
+
+// GPU の 1 フレームの時間（ms）を window.__gpuMs に溜める（?perf のときだけ）
+function PerfProbe() {
+  const gl = useThree((state) => state.gl) as unknown as THREE.WebGPURenderer;
+  const scene = useThree((state) => state.scene);
+  // 材質を 1 つずつ差し替えて測るために、シーンと three を開く（?perf のときだけ）
+  useLayoutEffect(() => {
+    Object.assign(window, { __scene: scene, __THREE: THREE });
+  }, [scene]);
+  const frame = useRef(0);
+  useFrame(() => {
+    frame.current += 1;
+    if (frame.current % 10 !== 0) return;
+    gl.resolveTimestampsAsync("render").then((ms) => {
+      if (typeof ms !== "number") return;
+      const w = window as unknown as { __gpuMs?: number[] };
+      w.__gpuMs ??= [];
+      w.__gpuMs.push(ms);
+    });
+  });
+  // 撮影用: window.__capture = "request" にすると、描画した直後の画面を描画の画素のまま PNG で window.__capture に入れる
+  // （ブラウザのスクリーンショットは CSS の大きさに縮むので、描画の細かさの比較に使えない）
+  useFrame(() => {
+    const w = window as unknown as { __capture?: string };
+    if (w.__capture === "request")
+      w.__capture = gl.domElement.toDataURL("image/png");
+  }, 2);
+  return null;
 }

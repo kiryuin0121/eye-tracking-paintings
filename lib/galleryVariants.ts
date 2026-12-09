@@ -75,24 +75,31 @@ export const galleryVariants: GalleryVariant[] = [
     label: "C: 参考 2（暗い部屋、絵に光を集める）",
     wall: {
       // 色は実物並みの灰みの濃紺にし、暗さは照度で作る（色を暗くすると艶も陰影も見えなくなる）
-      ground: "#1b2130",
-      pattern: "#303b55",
+      // 段階 5a の作り直し: 参考画像 3 の展示室に合わせ、地を中くらいの紺へ明るくする
+      // 地は灰みの淡い紺、柄は銀青。台座の鮮やかな紺とのコントラストで、視線を台座へ集める
+      // （ユーザーの判定: 彩度を上げた壁は台座とのコントラストが弱い）
+      ground: "#18223c",
+      // 柄は少し沈めて、遠景の壁のざわつきを抑える（批評役 2 体の合意）
+      pattern: "#5a6680",
       groundRoughness: 0.92,
-      patternRoughness: 0.42,
+      patternRoughness: 0.24,
       bump: 1,
+      // 段階 5a の批評: 柄が「暗い地にさらに暗い模様」に見えた。参考画像どおり、柄を地より明るく艶のある側にする
+      invertMotif: true,
     },
     // 台座は壁より一段明るく、青さを残す（明るさの順: 額縁と絵 ＞ 台座 ＞ 壁）
     panel: { color: "#25335c", roughness: 0.9 },
     spot: {
       color: "#fff4e6",
-      intensity: 3.0,
+      intensity: 3.5,
       // 光だまりを額縁に寄せ、台座の上から下・中央から外への濃淡を読ませる（round 5 の批評）
       spread: 1.25,
       penumbra: 0.9,
       spill: 0.22,
     },
-    wallWash: 0.8,
-    ambient: 0.26,
+    wallWash: 0.95,
+    // 部屋全体の光を少し落とし、絵の周りと離れた壁の差を広げる（批評役 2 体の合意）
+    ambient: 0.24,
     environment: 0.55,
   },
 ];

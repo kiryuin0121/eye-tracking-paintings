@@ -1,0 +1,73 @@
+{
+  "source": "assets-src/frames/green-man/scene.gltf",
+  "output": "public/models/green-man",
+  "orientation": {
+    "carvedFaceIsMinusZ": true,
+    "innerEdgeIsMinusY": true
+  },
+  "edgeTrimUnits": 0.15,
+  "naturalHalfInnerUnits": 11.0,
+  "zones": {
+    "faceHalf": 1.6,
+    "cornerStart": 10.6,
+    "ramp": 0.8,
+    "faceWeight": 0.25
+  },
+  "rabbetCm": 0.8,
+  "paintingBehindLipCm": 0.4,
+  "backExtraCm": 1.2,
+  "decimateRatio": 0.03,
+  "bake": {
+    "enabled": false,
+    "samples": 32,
+    "aoDistanceCm": 2.5,
+    "cageExtrusionCm": 0.4,
+    "maxRayDistanceCm": 0.8,
+    "width": 4096,
+    "height": 1024
+  },
+  "paintings": [
+    {
+      "id": "girl-with-a-pearl-earring",
+      "widthCm": 39,
+      "heightCm": 44.5
+    },
+    {
+      "id": "kiritan",
+      "widthCm": 39,
+      "heightCm": 54
+    }
+  ],
+  "smallHoleMaxSides": 400,
+  "mergeDistanceUnits": 0.0001,
+  "moulding": {
+    "sightEdgeCm": 1.0,
+    "innerFilletCm": 0.55,
+    "innerBeadRadiusCm": 0.42,
+    "scanStartCm": 1.2,
+    "outerOverlapCm": 0.5,
+    "outerRimBaseCm": 1.35,
+    "outerRimRadiusCm": 0.75,
+    "outerFlatCm": 0.35,
+    "outerChamferCm": 0.5,
+    "innerShelfCm": 0.75,
+    "innerShelfZCm": 1.42
+  },
+  "bakedDir": "assets-src/frames/green-man/baked",
+  "normalSharpen": {
+    "radiusPx": 3,
+    "amount": 0.4
+  },
+  "corner": {
+    "enabled": true,
+    "halfWidthCm": 4.6,
+    "yStartCm": 0.8,
+    "yEndCm": 12.2,
+    "liftCm": 0.2,
+    "sinkCm": 1.1,
+    "sinkStartU": 0.8,
+    "centerU": 0.885,
+    "minIslandAreaCm2": 4.0
+  },
+  "scaleCmPerUnit": 1.95
+}

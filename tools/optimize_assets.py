@@ -33,7 +33,11 @@ IMAGES = [
     ("textures/wallpaper/damask-normal.png", "textures/wallpaper/damask-normal.webp", True),
 ]
 
-GLBS = ["models/green-man/frame-mona-lisa.glb"]
+GLBS = [
+    "models/green-man/frame-mona-lisa.glb",
+    "models/green-man/frame-girl-with-a-pearl-earring.glb",
+    "models/green-man/frame-kiritan.glb",
+]
 
 # 量子化の精度。UV は 4096px の焼き込みを読むので、既定の 12bit（1/4096）では 1 画素ずれうる。16bit にする
 MESHOPT_OPTIONS = ["--quantize-texcoord", "16", "--quantize-normal", "12", "--quantize-position", "16"]

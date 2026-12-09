@@ -635,6 +635,10 @@ def main():
     ks = np.linspace(0.5, 6, 5501)
     balance = np.abs(np.log(factor(ks, inner_w)) + np.log(factor(ks, inner_h)))
     k = float(ks[np.argmin(balance)])
+    # 小さな絵では、同じ太さの額縁だと彫刻を大きく縮めることになり、額縁が絵を圧倒する。
+    # config で倍率を指定したときは、額縁ごと細くする（彫刻の縮みを抑える）
+    if CONFIG.get("scaleCmPerUnit"):
+        k = float(CONFIG["scaleCmPerUnit"])
     log("scale cm/unit", round(k, 3), "frame width cm", round((y_max - y_min) * k, 2),
         "zone stretch w/h", round(factor(k, inner_w), 3), round(factor(k, inner_h), 3))
 
@@ -695,7 +699,10 @@ def main():
     metas = [build_frame(low, p, k, natural, out_dir) for p in CONFIG["paintings"]]
     meta_path = out_dir / "frames.json"
     previous = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
-    result = {"scaleCmPerUnit": k, "frames": metas}
+    # 別の config（倍率の違う額縁）で作った絵の額縁は残し、同じ id だけ置き換える
+    built = {m["id"] for m in metas}
+    kept = [m for m in previous.get("frames", []) if m["id"] not in built]
+    result = {"scaleCmPerUnit": previous.get("scaleCmPerUnit", k), "frames": kept + metas}
     if "scanMedianLuminance" in previous:
         # 焼き込みを飛ばしたときは、前回測った値を引き継ぐ（prepare_rail_textures.py が測る）
         result["scanMedianLuminance"] = previous["scanMedianLuminance"]

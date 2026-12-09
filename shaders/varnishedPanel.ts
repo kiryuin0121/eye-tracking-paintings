@@ -5,8 +5,6 @@ import {
   float,
   mix,
   modelWorldMatrix,
-  mx_fractal_noise_float,
-  mx_noise_float,
   normalize,
   normalMap,
   pmremTexture,
@@ -18,6 +16,7 @@ import {
   vec3,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
+import { noise4 } from "./noiseTexture";
 
 // 油絵（板絵）の表面。
 // - 絵の具の層: 艶の少ない粗い面。ひび割れ（クラクリュール）の凹凸を持つ
@@ -65,10 +64,8 @@ export function varnishedPanelNodes(
 
   const cracks = texture(maps.craquelure, uv()).xyz.mul(2).sub(1);
   // 板の反り: 数十 cm の周期のごくゆるいうねり
-  const warp = vec2(
-    mx_fractal_noise_float(vec3(cm.mul(0.02), 2.3)),
-    mx_fractal_noise_float(vec3(cm.mul(0.02), 8.1)),
-  ).mul(0.025);
+  // ノイズは前もって計算したテクスチャから読む（shaders/noiseTexture.ts）
+  const warp = noise4(cm.mul(0.02).add(vec2(2.3, 8.1))).zw.mul(0.025);
   const tangentNormal = Fn(() => {
     const combined = normalize(vec3(cracks.xy.add(warp), cracks.z));
     return combined.mul(0.5).add(0.5);
@@ -76,7 +73,7 @@ export function varnishedPanelNodes(
   const normalNode = normalMap(tangentNormal);
 
   // ニスの艶のむら（厚みの差、補彩の部分の鈍い艶）
-  const varnishVariation = mx_fractal_noise_float(vec3(cm.mul(0.05), 4.4));
+  const varnishVariation = noise4(cm.mul(0.05).add(vec2(4.4, 1.6))).z;
   const clearcoatRoughnessNode = float(0.16)
     .add(varnishVariation.mul(0.12))
     .clamp(0.06, 0.4);
@@ -90,10 +87,7 @@ export function varnishedPanelNodes(
     // 照り返しの向きは、ひび割れで区切られた小片ごとにわずかに傾いている（絵の具の層の反りと縮み）。
     // ひびの凹凸そのもの（0.1mm 未満）では反射はほとんど乱れないので、照り返しの計算でだけ傾きを強める。
     // これで照り返しが面全体の霞にならず、ひびで砕けたきらめきの集まりになる
-    const plateTilt = vec2(
-      mx_noise_float(vec3(cm.mul(0.6), 3.3)),
-      mx_noise_float(vec3(cm.mul(0.6), 7.7)),
-    ).mul(0.012);
+    const plateTilt = noise4(cm.mul(0.6).add(vec2(3.3, 7.7))).xy.mul(0.012);
     const sheenTangent = normalize(
       vec3(cracks.xy.mul(1.5).add(warp.mul(2)).add(plateTilt), cracks.z),
     );
@@ -121,7 +115,7 @@ export function varnishedPanelNodes(
     // ひびの線の上ではニスが途切れて、照り返しが消える
     const onCrack = smoothstep(0.06, 0.3, cracks.xy.length());
     // ニスの厚みのむら（数十 cm 周期）
-    const thickness = mx_fractal_noise_float(vec3(cm.mul(0.025), 6.6));
+    const thickness = noise4(cm.mul(0.025).add(vec2(6.6, 12.2))).w;
     const unevenness = float(0.6)
       .add(varnishVariation.mul(0.9))
       .add(thickness.mul(0.8))

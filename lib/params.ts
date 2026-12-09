@@ -33,7 +33,29 @@ export type Params = {
   clean: boolean;
   // 額縁の金箔のマスクを白黒で表示する（?goldMask）。確認用
   goldMask: boolean;
+  // 止まって鑑賞する作品（?stop=girl-with-a-pearl-earring）。?cam はこの作品の前からの角度になる
+  stop: string | null;
+  // 部屋の座標でカメラを置く（?eye=x,y,z&at=x,y,z、cm）。部屋の全景や角を撮る批評用
+  pose: { eye: [number, number, number]; at: [number, number, number] } | null;
+  // 立つ人の視点の、絵（壁）からの距離（?dist=170、cm）
+  dist: number | null;
+  // 立つ人の視点の、頭の向き（?head=左右,上下、度。右・上が正）
+  head: { yawDeg: number; pitchDeg: number } | null;
+  // カメラの縦の画角（?fov=45、度）
+  fov: number | null;
+  // ピントの深さの強さ（?dof=0 で無し、1 が標準）
+  dof: number | null;
+  // 床の比較用（段階 5a の作り直し 2。決めたら外す）: 明るさの倍率、青みの段階（0〜2）、石灰の白の強さ
+  // 描画の細かさ（devicePixelRatio の代わり。比較用）
+  dpr: number | null;
 };
+
+function readVec3(query: URLSearchParams, key: string) {
+  const values = (query.get(key) ?? "").split(",").map(Number);
+  return values.length === 3 && values.every(Number.isFinite)
+    ? (values as [number, number, number])
+    : null;
+}
 
 function readOrbit(query: URLSearchParams): CameraOrbit | null {
   const raw = query.get("cam");
@@ -81,5 +103,21 @@ export function readParams(): Params {
     cam: readOrbit(query),
     clean: query.has("clean"),
     goldMask: query.has("goldMask"),
+    stop: query.get("stop"),
+    dist: readNumber(query, "dist"),
+    head: (() => {
+      const [y, p] = (query.get("head") ?? "").split(",").map(Number);
+      return Number.isFinite(y) && Number.isFinite(p)
+        ? { yawDeg: y, pitchDeg: p }
+        : null;
+    })(),
+    fov: readNumber(query, "fov"),
+    dof: readNumber(query, "dof"),
+    dpr: readNumber(query, "dpr"),
+    pose: (() => {
+      const eye = readVec3(query, "eye");
+      const at = readVec3(query, "at");
+      return eye && at ? { eye, at } : null;
+    })(),
   };
 }

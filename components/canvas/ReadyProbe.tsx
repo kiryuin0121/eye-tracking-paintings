@@ -51,6 +51,8 @@ export default function ReadyProbe() {
       (waited > FALLBACK_MS && framesSinceCompile.current >= FALLBACK_FRAMES)
     ) {
       setReady();
+      // 批評用の自動撮影が、描画の準備ができたかを確かめるための印
+      document.documentElement.dataset.sceneReady = "1";
     }
   });
 
