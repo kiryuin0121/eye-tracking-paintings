@@ -2,25 +2,22 @@
 
 import { useControls } from "leva";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FaceTracker } from "@/lib/tracking/faceTracker";
+
+// 知らせを出しておく時間（ms）
+const MESSAGE_MS = 4000;
+
+import { registerVideo } from "@/lib/tracking/inputController";
 import { defaultAssumptions } from "@/lib/tracking/units";
 import { useViewerStore } from "@/stores/viewer";
 
-// 見ている人の位置の入力。カメラ（顔のトラッキング）か、マウスの位置で代用する。
-// 入口の画面は段階 6 で作り込む。いまは試作用の最小限
-export default function ViewerInput({
-  debug,
-  hideButtons = false,
-}: {
-  debug: boolean;
-  hideButtons?: boolean;
-}) {
+// 見ている人の位置の入力。カメラ（顔のトラッキング）か、マウス（PC）で代用する。スマホのタッチでは、画面の正面にいるものとする。
+// 入力の切り替えは、入口のモーダルと左下のボタン（lib/tracking/inputController.ts）。
+// ここは映像を受ける video 要素と、マウスからの位置の書き込み、知らせの表示を受け持つ
+export default function ViewerInput({ debug }: { debug: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const trackerRef = useRef<FaceTracker | null>(null);
   const source = useViewerStore((state) => state.source);
   const message = useViewerStore((state) => state.message);
   const setViewer = useViewerStore((state) => state.set);
-  const [starting, setStarting] = useState(false);
 
   // 画面とカメラの仮定の値。端末の種類ごとの既定値から始め、操作パネルで変えられる
   const defaults = useMemo(() => defaultAssumptions(), []);
@@ -45,18 +42,36 @@ export default function ViewerInput({
     setViewer({ assumptions });
   }, [assumptions, setViewer]);
 
-  useEffect(() => () => trackerRef.current?.stop(), []);
+  // 知らせ（カメラを使えなかった、など）は画面の中央にしばらく出して、ゆっくり消す
+  const [messageVisible, setMessageVisible] = useState(false);
+  useEffect(() => {
+    if (!message) return;
+    setMessageVisible(true);
+    const fade = window.setTimeout(() => setMessageVisible(false), MESSAGE_MS);
+    const clear = window.setTimeout(
+      () => setViewer({ message: null }),
+      MESSAGE_MS + 800,
+    );
+    return () => {
+      window.clearTimeout(fade);
+      window.clearTimeout(clear);
+    };
+  }, [message, setViewer]);
 
-  // マウスの位置を、画面の前 60cm にいる人の位置として扱う
+  useEffect(() => {
+    registerVideo(videoRef.current);
+    return () => registerVideo(null);
+  }, []);
+
+  // マウス（PC）: マウスの位置を、画面の前 60cm にいる人の位置として扱う（目が追う目標だけ。視点は動かさない）。
+  // スマホ: 画面の正面 60cm にいるものとする（指は頭を回す操作に使う。傾きで代用する案は 2026-12-10 にユーザーの判断で廃止）
   useEffect(() => {
     if (source !== "mouse") return;
-    const onMove = (event: PointerEvent) => {
-      const cm = useViewerStore.getState().assumptions?.cmPerCssPx ?? 0.025;
-      const x = (event.clientX - window.innerWidth / 2) * cm;
-      const y = -(event.clientY - window.innerHeight / 2) * cm;
+    const write = (x: number, y: number) => {
       const position = { x, y, z: 60 };
       setViewer({
         present: true,
+        looking: true,
         position,
         parts: {
           leftEye: { ...position, x: x - 3.2 },
@@ -65,44 +80,20 @@ export default function ViewerInput({
         },
       });
     };
+    if (window.matchMedia("(pointer: coarse)").matches) {
+      write(0, 0);
+      return;
+    }
+    const onMove = (event: PointerEvent) => {
+      const cm = useViewerStore.getState().assumptions?.cmPerCssPx ?? 0.025;
+      write(
+        (event.clientX - window.innerWidth / 2) * cm,
+        -(event.clientY - window.innerHeight / 2) * cm,
+      );
+    };
     window.addEventListener("pointermove", onMove);
     return () => window.removeEventListener("pointermove", onMove);
   }, [source, setViewer]);
-
-  const startCamera = async () => {
-    const video = videoRef.current;
-    if (!video) return;
-    setStarting(true);
-    const tracker = new FaceTracker(
-      video,
-      () => useViewerStore.getState().assumptions ?? defaultAssumptions(),
-      (viewer) => {
-        if (!viewer) {
-          setViewer({ present: false });
-          return;
-        }
-        setViewer({
-          present: true,
-          position: viewer.position,
-          parts: viewer.parts,
-          trackedFrames: useViewerStore.getState().trackedFrames + 1,
-        });
-      },
-    );
-    try {
-      await tracker.start();
-      trackerRef.current = tracker;
-      setViewer({ source: "camera", message: null });
-    } catch (error) {
-      tracker.stop();
-      setViewer({
-        source: "mouse",
-        message: `カメラを使えなかったため、マウスで代用します（${(error as Error).message}）`,
-      });
-    } finally {
-      setStarting(false);
-    }
-  };
 
   return (
     <>
@@ -110,33 +101,17 @@ export default function ViewerInput({
         ref={videoRef}
         className={
           debug && source === "camera"
-            ? "fixed right-2 bottom-2 w-40 -scale-x-100 rounded opacity-80"
+            ? "fixed right-2 bottom-8 w-40 -scale-x-100 rounded opacity-80"
             : "pointer-events-none fixed h-px w-px opacity-0"
         }
         muted
         playsInline
       />
-      {source === "none" && !hideButtons && (
-        <div className="fixed inset-x-0 bottom-10 flex justify-center gap-3">
-          <button
-            type="button"
-            className="rounded border border-white/40 bg-black/50 px-4 py-2 text-white disabled:opacity-50"
-            onClick={startCamera}
-            disabled={starting}
-          >
-            {starting ? "カメラを準備中…" : "カメラで鑑賞する"}
-          </button>
-          <button
-            type="button"
-            className="rounded border border-white/20 bg-black/30 px-4 py-2 text-white/80"
-            onClick={() => setViewer({ source: "mouse" })}
-          >
-            マウスで試す
-          </button>
-        </div>
-      )}
       {message && (
-        <p className="fixed inset-x-0 bottom-2 text-center text-white/70 text-xs">
+        <p
+          className="pointer-events-none fixed inset-x-0 top-1/2 z-40 -translate-y-1/2 px-6 text-center text-sm text-white transition-opacity duration-700"
+          style={{ opacity: messageVisible ? 1 : 0 }}
+        >
           {message}
         </p>
       )}

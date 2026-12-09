@@ -36,7 +36,7 @@ export default function BgmPlayer({ hideButton }: { hideButton: boolean }) {
     setMuted(readMuted());
   }, []);
 
-  // 入場したら（ユーザーの操作の直後なので）鳴らし始め、音量をゆっくり上げる
+  // 入場したら（操作方法を選んだ直後。ユーザーの操作の直後なので）鳴らし始め、音量をゆっくり上げる
   useEffect(() => {
     const audio = audioRef.current;
     if (!entered || !audio || muted) return;
@@ -79,7 +79,7 @@ export default function BgmPlayer({ hideButton }: { hideButton: boolean }) {
           type="button"
           onClick={toggle}
           aria-label={muted ? "音楽を流す" : "音楽を止める"}
-          className="fixed bottom-1 left-2 z-40 px-1 text-[10px] tracking-[0.2em] text-white/40 hover:text-white/75"
+          className="min-h-11 px-1 text-left text-white/50 text-xs hover:text-white/75 lg:min-h-0 lg:text-[10px] lg:text-white/40 lg:tracking-[0.2em]"
         >
           {muted || !playing ? "♪ 音楽 オフ" : "♪ 音楽 オン"}
         </button>
