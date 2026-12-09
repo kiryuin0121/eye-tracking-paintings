@@ -85,6 +85,13 @@ def lerp_lid(lids: dict, openness: float) -> np.ndarray:
     return bezier(a, c[0], c[1], b)
 
 
+def lid_now_profile(lids: dict, openness: float, width: int) -> np.ndarray:
+    """開き具合でのいまの上まぶたの線（列ごとの y）。開いた線と閉じた線の列ごとの y を補間する（段階 4 のシェーダーと同じ）。"""
+    up = column_profile(lid_curve(lids, "upper"), width)
+    cl = column_profile(lid_curve(lids, "closed"), width)
+    return cl + (up - cl) * openness
+
+
 def column_profile(curve: np.ndarray, width: int) -> np.ndarray:
     """曲線を列ごとの y にする（曲線の x の範囲の外は nan）。"""
     xs = np.arange(width, dtype=float)
@@ -371,7 +378,7 @@ def lower_lid(out_low, layers, lids, openness):
     low = layers["low"]
     h, w = out_low.shape[:2]
     yo = np.nan_to_num(column_profile(lid_curve(lids, "upper"), w), nan=-1e9)[None, :]
-    yn = np.nan_to_num(column_profile(lerp_lid(lids, openness), w), nan=-1e9)[None, :]
+    yn = np.nan_to_num(lid_now_profile(lids, openness, w), nan=-1e9)[None, :]
     bottom = np.nan_to_num(column_profile(lid_curve(lids, "lower"), w), nan=1e9)[None, :]
     ys = np.arange(h, dtype=float)[:, None]
     shift = np.maximum(yn - yo, 0)
@@ -404,7 +411,7 @@ def composite(layers: dict, eyes: list, offsets: list, openness: float) -> np.nd
     out = under * ratio
     for eye, offset in zip(eyes, offsets):
         lids = eye["lids"]
-        top_now = column_profile(lerp_lid(lids, openness), w)
+        top_now = lid_now_profile(lids, openness, w)
         bottom = column_profile(lid_curve(lids, "lower"), w)
         visible = soft_between(top_now, bottom, (h, w), VISIBLE_SOFT_TOP_PX, VISIBLE_SOFT_BOTTOM_PX)
         moved = paste(out, layers[f"iris-{eye['side']}"], layers[f"origin-{eye['side']}"], offset)

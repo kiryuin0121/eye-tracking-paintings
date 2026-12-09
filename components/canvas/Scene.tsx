@@ -119,7 +119,8 @@ const VIEWER_LIMITS = {
 
 // 批評用の撮影（?cam、?wide）では、額縁の角への接写や深い斜めも撮れるよう広げる
 const REVIEW_LIMITS = {
-  minDistance: 40,
+  // 目元の拡大（段階 4 の批評）では 10cm 前後まで寄る
+  minDistance: 8,
   maxDistance: 900,
   minAzimuthAngle: -Math.PI * 0.35,
   maxAzimuthAngle: Math.PI * 0.35,
@@ -193,6 +194,7 @@ export default function Scene() {
           <Painting
             painting={painting}
             fixedLid={params.lid}
+            fixedGaze={params.gaze}
             frameLip={
               railFrame
                 ? {
