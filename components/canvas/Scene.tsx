@@ -11,7 +11,9 @@ import {
 import { Leva, useControls } from "leva";
 import { Suspense, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three/webgpu";
+import BgmPlayer from "@/components/BgmPlayer";
 import Credits from "@/components/Credits";
+import LoadingScreen from "@/components/LoadingScreen";
 import ViewerInput from "@/components/ViewerInput";
 import { FANCY_FRAME_02, fitFrame } from "@/lib/frameFit";
 import { findGalleryVariant, galleryVariants } from "@/lib/galleryVariants";
@@ -25,6 +27,7 @@ import Frame from "./Frame";
 import Gallery from "./Gallery";
 import Painting from "./Painting";
 import RailFrame from "./RailFrame";
+import ReadyProbe from "./ReadyProbe";
 
 declare module "@react-three/fiber" {
   interface ThreeElements extends ThreeToJSXElements<typeof THREE> {}
@@ -97,6 +100,32 @@ function DebugProbe() {
 
   return null;
 }
+
+const deg = THREE.MathUtils.degToRad;
+
+// 絵を鑑賞する人の視点で動ける範囲（cm と度）。
+// - 距離: 身を乗り出して寄る（70cm）〜 数歩下がって全体を眺める（520cm。縦長のスマホで額縁全体が収まる距離を含む）。
+//   これより寄ると、スキャンした彫刻の解像度の限界（丸い葉先、粘土のような柔らかさ）が見える
+// - 左右: 絵の前を横に歩いて、斜め 40 度まで（ニスの照り返しが出る 35〜50 度に少し入る）
+// - 上下: 直立した目の高さから、かがむ・背伸びする程度（±18 度）
+const VIEWER_LIMITS = {
+  minDistance: 70,
+  maxDistance: 520,
+  minAzimuthAngle: -deg(40),
+  maxAzimuthAngle: deg(40),
+  minPolarAngle: deg(90 - 18),
+  maxPolarAngle: deg(90 + 18),
+};
+
+// 批評用の撮影（?cam、?wide）では、額縁の角への接写や深い斜めも撮れるよう広げる
+const REVIEW_LIMITS = {
+  minDistance: 40,
+  maxDistance: 900,
+  minAzimuthAngle: -Math.PI * 0.35,
+  maxAzimuthAngle: Math.PI * 0.35,
+  minPolarAngle: Math.PI * 0.2,
+  maxPolarAngle: Math.PI * 0.75,
+};
 
 const VARIANT_OPTIONS = Object.fromEntries(
   galleryVariants.map((v) => [v.label, v.id]),
@@ -173,8 +202,9 @@ export default function Scene() {
                 : null
             }
           />
+          <ReadyProbe />
         </Suspense>
-        {/* ズーム（ホイール・ピンチ）と、角度の回転（ドラッグ）。壁の裏や真横に回り込まない範囲に制限する */}
+        {/* ズーム（ホイール・ピンチ）と、角度の回転（ドラッグ）。範囲は VIEWER_LIMITS（批評用の ?cam と ?wide では緩める） */}
         <OrbitControls
           makeDefault
           target={[
@@ -184,21 +214,21 @@ export default function Scene() {
           ]}
           enablePan={false}
           enableDamping
-          minDistance={40}
-          maxDistance={900}
-          minAzimuthAngle={-Math.PI * 0.35}
-          maxAzimuthAngle={Math.PI * 0.35}
-          minPolarAngle={Math.PI * 0.2}
-          maxPolarAngle={Math.PI * 0.75}
+          dampingFactor={0.06}
+          rotateSpeed={0.45}
+          zoomSpeed={0.7}
+          {...(params.cam || params.wide ? REVIEW_LIMITS : VIEWER_LIMITS)}
         />
         <Effects />
         {params.debug && <DebugProbe />}
       </Canvas>
-      {/* 批評用の撮影（?clean）では操作パネルを隠す */}
-      <Leva hidden={params.clean} />
+      {/* 調整用の操作パネルは、確認用の表示（?debug）のときだけ出す */}
+      <Leva hidden={!params.debug || params.clean} />
       <ViewerInput debug={params.debug} hideButtons={params.clean} />
       {railFrame && !params.clean && <Credits />}
       {params.debug && <DebugHud />}
+      {!params.clean && <LoadingScreen />}
+      <BgmPlayer hideButton={params.clean} />
     </>
   );
 }

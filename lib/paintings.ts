@@ -45,5 +45,5 @@ export function findPainting(id: string | null): Painting {
 
 // ひび割れの凹凸の法線マップ（tools/paintings/make_craquelure_normal.py が書き出す）
 export function craquelureNormalFile(painting: Painting): string {
-  return `/paintings/${painting.id}/craquelure-normal.png`;
+  return `/paintings/${painting.id}/craquelure-normal.webp`;
 }

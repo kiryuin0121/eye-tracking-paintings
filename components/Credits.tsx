@@ -12,6 +12,9 @@ export default function Credits() {
         “Antique Picture Frame, Green Man”
       </a>{" "}
       by MattMakesSwords - Scans (CC BY 4.0、改変あり)
+      <br />
+      音楽: ムソルグスキー「展覧会の絵」より プロムナード（演奏:
+      Musopen、パブリックドメイン）
     </p>
   );
 }

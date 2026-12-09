@@ -70,8 +70,8 @@ export default function Gallery({
   // 壁紙の素材。どれもデータとして扱う（色空間の変換をしない）
   const [tile, wallNormal, paperNormal, paperRoughness] = useTexture(
     [
-      "/textures/wallpaper/damask-tile.png",
-      "/textures/wallpaper/damask-normal.png",
+      "/textures/wallpaper/damask-tile.webp",
+      "/textures/wallpaper/damask-normal.webp",
       "/textures/wallpaper/paper-normal.jpg",
       "/textures/wallpaper/paper-roughness.jpg",
     ],

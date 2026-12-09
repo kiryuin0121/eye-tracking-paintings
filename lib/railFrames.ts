@@ -21,9 +21,9 @@ export const GREEN_MAN = {
   credit:
     'This work is based on "Antique Picture Frame, Green Man" by MattMakesSwords - Scans, licensed under CC-BY-4.0',
   textures: {
-    color: "/models/green-man/textures/rail_color.jpg",
-    normal: "/models/green-man/textures/rail_normal.png",
-    ao: "/models/green-man/textures/rail_ao.jpg",
+    color: "/models/green-man/textures/rail_color.webp",
+    normal: "/models/green-man/textures/rail_normal.webp",
+    ao: "/models/green-man/textures/rail_ao.webp",
   },
   // スキャンの色の明るさの中央値（リニア）。くすみのむらの基準（tools/frames/prepare_rail_textures.py が測る）
   scanMedianLuminance: built.scanMedianLuminance ?? 0.05,
