@@ -12,7 +12,7 @@ import {
   Vector3,
   type WebGPURenderer,
 } from "three/webgpu";
-import { createLidProfileTexture } from "@/lib/eyeLids";
+import { createLidProfileTexture, maxLidDrop } from "@/lib/eyeLids";
 import { createVarnishEnvironmentScene } from "@/lib/galleryEnvironment";
 import { type GazeMode, SpikeGaze } from "@/lib/gaze/spikeGaze";
 import {
@@ -104,6 +104,11 @@ export default function Painting({
     [painting],
   );
   useEffect(() => () => lidProfile.dispose(), [lidProfile]);
+  // 目ごとの、閉じきるまでに上まぶたを下ろす量 px
+  const maxDrops = useMemo(
+    () => painting.eyes.map((eye) => maxLidDrop(eye, painting.eyeRegion.width)),
+    [painting],
+  );
 
   const surface = useMemo(
     () =>
@@ -176,24 +181,26 @@ export default function Painting({
     // 虹彩の中心が動ける横の範囲。段階 3 で求めた「形が崩れない範囲」（目の開いた範囲の中心から左右）に掛ける倍率
     rangeScale: {
       label: "横の範囲（倍率）",
-      value: 1,
+      // 端では虹彩が目頭・目尻で角ばるので、少し手前で止める（段階 4 の批評）
+      value: 0.85,
       min: 0,
       max: 2,
       step: 0.05,
     },
     // 縦は、目の開いた範囲の中心から上下の px
     rangeY: { label: "縦の範囲 px", value: 18, min: 0, max: 60, step: 1 },
-    // 下を見たとき、上まぶたが閉じる側へ下りる量（いちばん下を見たときに、閉じるまでのどれだけ下りるか）
+    // いちばん下を見たとき、上まぶたが下りる量 px（弧の形のまま下ろす）
     lidLink: {
-      label: "まぶたの連動",
-      value: 0.3,
+      label: "まぶたの連動 px",
+      value: 8,
       min: 0,
-      max: 0.8,
-      step: 0.05,
+      max: 30,
+      step: 1,
     },
     lidShadow: {
       label: "まぶたの影",
-      value: 0,
+      // 下りたまぶたの縁のすぐ下に、細くやわらかい影（段階 4 の批評）
+      value: 0.15,
       min: 0,
       max: 0.6,
       step: 0.05,
@@ -267,8 +274,8 @@ export default function Painting({
           ? Math.min(1, Math.max(0, (targetY - opening.y) / settings.rangeY))
           : 0;
       const blinkOpen = fixedLid ?? (fixedGaze ? 1 : output.lidOpen);
-      surface.uniforms.lidOpen[i].value =
-        blinkOpen * (1 - settings.lidLink * down);
+      surface.uniforms.lidDrop[i].value =
+        (1 - blinkOpen) * maxDrops[i] + settings.lidLink * down;
       return { x, y };
     });
     surface.uniforms.lidShadow.value = settings.lidShadow;

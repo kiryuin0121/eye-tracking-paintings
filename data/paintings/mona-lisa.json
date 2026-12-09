@@ -95,7 +95,7 @@
     "strong": "/paintings/mona-lisa/eye-layers/strong.webp",
     "lidRatio": "/paintings/mona-lisa/eye-layers/lid-ratio.webp",
     "scratch": "/paintings/mona-lisa/eye-layers/scratch.webp",
-    "lidRoundShade": 0.15,
+    "lidRoundShade": 0.22,
     "low": "/paintings/mona-lisa/eye-layers/low.webp",
     "lidBandPx": 26,
     "lidSkinPx": 24,

@@ -21,6 +21,8 @@
 座標は目元の画像の px（左上が原点）。まぶたの線は 3 次ベジェで、端の 2 点（目尻と目頭）を共有する。
 """
 
+# 段階 4 から、まぶたの動かし方（線を弧のまま下ろす、閉じるにつれて縁をぼかす）は shaders/eyePainting.ts が正。
+# この preview のまばたきは段階 3 の作り方のまま
 import json
 import sys
 from pathlib import Path
@@ -56,7 +58,7 @@ CRACK_MIN_PX = 30
 FILL_MARGIN_PX = 8
 LID_SHADOW_PX = 12.0
 # 閉じるときに伸ばす肌を、閉じる線に向かって暗くする割合
-LID_ROUND_SHADE = 0.15
+LID_ROUND_SHADE = 0.22
 # 可動範囲の目安: 虹彩の中心の上下で、目の開いた高さが最大の高さのこの割合以上ある所まで
 SAFE_OPENING_RATIO = 0.8
 
@@ -337,7 +339,8 @@ def build_layers(config, image):
         fixed_ratio = fixed_ratio * (1 - replace[..., None]) + np.power(skin, 0.85) * replace[..., None]
         # 閉じたまぶたが覆う所（目の開いた範囲）は、まぶたの肌として、ひびの網を全体に写す
         cover = gaussian_filter((opening > 0.3).astype(float), 3.0)[..., None]
-        lid_ratio = lid_ratio * (1 - cover) + skin * cover
+        # 閉じたまぶたのひびは、周りの肌より薄く見えやすい（明るい面の上で平らに見える）ので少し強める
+        lid_ratio = lid_ratio * (1 - cover) + np.power(skin, 1.3) * cover
         print(side, f"iris lum {iris_lum:.3f} sclera lum {sclera_lum:.3f}")
 
     layers["under"] = under

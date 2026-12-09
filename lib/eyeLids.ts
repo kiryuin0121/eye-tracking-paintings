@@ -99,3 +99,17 @@ export function eyeXRange(eye: EyeGeometry): [number, number] {
   const [a, b] = eye.lids.corners;
   return [Math.min(a[0], b[0]), Math.max(a[0], b[0])];
 }
+
+// 上まぶたを閉じきるまでに下ろす量（px）。開いた線と閉じた線の差の最大
+export function maxLidDrop(eye: EyeGeometry, width: number): number {
+  if (!eye.lids) return 0;
+  const upper = columnProfile(eye.lids, "upper", width);
+  const closed = columnProfile(eye.lids, "closed", width);
+  let drop = 0;
+  for (let x = 0; x < width; x++) {
+    const u = upper[x];
+    const c = closed[x];
+    if (u !== null && c !== null) drop = Math.max(drop, c - u);
+  }
+  return drop;
+}
