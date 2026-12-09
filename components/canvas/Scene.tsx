@@ -106,13 +106,13 @@ const deg = THREE.MathUtils.degToRad;
 // 絵を鑑賞する人の視点で動ける範囲（cm と度）。
 // - 距離: 身を乗り出して寄る（70cm）〜 数歩下がって全体を眺める（520cm。縦長のスマホで額縁全体が収まる距離を含む）。
 //   これより寄ると、スキャンした彫刻の解像度の限界（丸い葉先、粘土のような柔らかさ）が見える
-// - 左右: 絵の前を横に歩いて、斜め 40 度まで（ニスの照り返しが出る 35〜50 度に少し入る）
+// - 左右: 絵の前で少し横へ移る程度（±25 度）
 // - 上下: 直立した目の高さから、かがむ・背伸びする程度（±18 度）
 const VIEWER_LIMITS = {
   minDistance: 70,
   maxDistance: 520,
-  minAzimuthAngle: -deg(40),
-  maxAzimuthAngle: deg(40),
+  minAzimuthAngle: -deg(25),
+  maxAzimuthAngle: deg(25),
   minPolarAngle: deg(90 - 18),
   maxPolarAngle: deg(90 + 18),
 };
