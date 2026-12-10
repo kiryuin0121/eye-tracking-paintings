@@ -1,6 +1,6 @@
 "use client";
 
-import { useGLTF, useTexture } from "@react-three/drei";
+import { useGLTF } from "@react-three/drei";
 import { useEffect, useMemo } from "react";
 import { normalWorld } from "three/tsl";
 import {
@@ -12,6 +12,7 @@ import {
   type Object3D,
   SRGBColorSpace,
 } from "three/webgpu";
+import { useDecodedTexture } from "@/lib/decodedTexture";
 import { GREEN_MAN, type RailFrameMeta } from "@/lib/railFrames";
 import {
   gildedMouldingNodes,
@@ -36,7 +37,7 @@ export default function RailFrame({
   spot?: SpotUniforms | null;
 }) {
   const { scene } = useGLTF(meta.file);
-  const [colorMap, normalMap, aoMap] = useTexture(
+  const [colorMap, normalMap, aoMap] = useDecodedTexture(
     [
       GREEN_MAN.textures.color,
       GREEN_MAN.textures.normal,

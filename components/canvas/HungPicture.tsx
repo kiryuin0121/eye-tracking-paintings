@@ -1,6 +1,5 @@
 "use client";
 
-import { useTexture } from "@react-three/drei";
 import { type ReactNode, Suspense, useEffect, useMemo } from "react";
 import {
   DoubleSide,
@@ -8,6 +7,7 @@ import {
   SRGBColorSpace,
   Texture,
 } from "three/webgpu";
+import { useDecodedTexture } from "@/lib/decodedTexture";
 import type { Hanging } from "@/lib/galleryRoom";
 import {
   buildFrameGeometry,
@@ -153,7 +153,7 @@ function ImageLoader({
   node: { value: Texture };
   onLoad: (map: Texture) => void;
 }) {
-  const map = useTexture(url, (texture) => {
+  const map = useDecodedTexture(url, (texture) => {
     texture.colorSpace = SRGBColorSpace;
     texture.anisotropy = 4;
   });

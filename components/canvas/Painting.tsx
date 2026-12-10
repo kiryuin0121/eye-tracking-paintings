@@ -1,6 +1,5 @@
 "use client";
 
-import { useTexture } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useControls } from "leva";
 import { useEffect, useMemo, useRef } from "react";
@@ -13,6 +12,7 @@ import {
   Vector3,
   type WebGPURenderer,
 } from "three/webgpu";
+import { useDecodedTexture } from "@/lib/decodedTexture";
 import { createLidProfileTexture, maxLidDrop } from "@/lib/eyeLids";
 import { createVarnishEnvironmentScene } from "@/lib/galleryEnvironment";
 import { DEFAULT_TUNING, GazeEngine } from "@/lib/gaze/gazeEngine";
@@ -88,9 +88,9 @@ export default function Painting({
 }) {
   const layerFiles = painting.eyeLayers;
   if (!layerFiles) throw new Error(`${painting.id} に目元の層がありません`);
-  const baseMap = useTexture(painting.base.file, prepareColorTexture);
+  const baseMap = useDecodedTexture(painting.base.file, prepareColorTexture);
   // 目元の層（tools/paintings/eye_layers.py）
-  const layerMaps = useTexture(
+  const layerMaps = useDecodedTexture(
     {
       under: layerFiles.under,
       ratio: layerFiles.ratio,
@@ -138,7 +138,7 @@ export default function Painting({
   );
 
   // 絵の表面（ニスの艶、ひび割れの凹凸、板の反り）。shaders/varnishedPanel.ts
-  const craquelureMap = useTexture(
+  const craquelureMap = useDecodedTexture(
     craquelureNormalFile(painting),
     (texture) => {
       texture.colorSpace = NoColorSpace;

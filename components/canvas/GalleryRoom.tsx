@@ -1,6 +1,5 @@
 "use client";
 
-import { useTexture } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -18,6 +17,7 @@ import {
   type Texture,
   type WebGPURenderer,
 } from "three/webgpu";
+import { useDecodedTexture } from "@/lib/decodedTexture";
 import { createGalleryEnvironmentScene } from "@/lib/galleryEnvironment";
 import {
   CEILING_Y,
@@ -164,7 +164,7 @@ export default function GalleryRoom({
   }, [scene, variant.environment]);
 
   // 壁紙の素材。どれもデータとして扱う（色空間の変換をしない）
-  const [tile, wallNormal, paperNormal, paperRoughness] = useTexture(
+  const [tile, wallNormal, paperNormal, paperRoughness] = useDecodedTexture(
     [
       "/textures/wallpaper/damask-tile.webp",
       "/textures/wallpaper/damask-normal.webp",
@@ -512,7 +512,7 @@ function TourSpotLight({
 
 // 床の板の素材。部屋と隣の部屋で共有する
 function useFloorTextures(): OakTextures {
-  const [color, wood, normal] = useTexture(
+  const [color, wood, normal] = useDecodedTexture(
     [
       "/textures/floor/color.webp",
       "/textures/floor/wood.webp",
