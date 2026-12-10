@@ -73,7 +73,7 @@ export default function BgmPlayer({ hideButton }: { hideButton: boolean }) {
   return (
     <>
       {/* biome-ignore lint/a11y/useMediaCaption: 歌詞の無い器楽曲の BGM */}
-      <audio ref={audioRef} src={BGM_URL} loop preload="auto" />
+      <audio ref={audioRef} src={BGM_URL} loop preload="none" />
       {entered && !hideButton && (
         <button
           type="button"

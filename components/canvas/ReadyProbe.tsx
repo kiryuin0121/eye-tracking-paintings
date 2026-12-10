@@ -21,6 +21,12 @@ const FALLBACK_FRAMES = 3;
 // 読み込み画面の裏で、すべての物と影を実際の描画で一度描いておく
 const WARMUP_FRAMES = 3;
 
+// 前倒しのコンパイルの間は、描画を止める（Effects が見る。段階 8）。
+// コンパイルの間は画面の外の物の判定を外しているので、その間に描くと、まだコンパイルの終わっていない
+// 全部の物をフレームの中で同期的に作ることになり、フレームが重くなる。
+// compileAsync は 8ms ごとに次のフレームまで処理を譲るので、フレームが重いとコンパイルも遅れる
+export const compileGate = { compiling: false };
+
 export default function ReadyProbe() {
   const gl = useThree((state) => state.gl) as unknown as THREE.WebGPURenderer;
   const scene = useThree((state) => state.scene);
@@ -37,15 +43,33 @@ export default function ReadyProbe() {
 
   useEffect(() => {
     let cancelled = false;
+    // 読み込みの内訳を測る印（段階 8）。素材がそろった（Suspense が解けた）→ コンパイル → 準備の描画 → 落ち着いた
+    performance.mark("ready:assets");
+    // 画面の外の物も、前倒しのコンパイルに含める（段階 8）。compileAsync は画面に映る物しか見ないので、
+    // 残りは準備の描画で 1 つずつコンパイルされ、GPU の側で 3 秒ほど止まっていた（まとめて並行に作るほうが速い）
+    const culled: THREE.Object3D[] = [];
+    scene.traverse((object) => {
+      if (object.frustumCulled) {
+        culled.push(object);
+        object.frustumCulled = false;
+      }
+    });
+    compileGate.compiling = true;
     gl.compileAsync(scene, camera)
       .catch(() => {
         // コンパイルの前倒しに失敗しても、描画のときにコンパイルされるので続ける
       })
       .finally(() => {
-        if (!cancelled) compiledAt.current = performance.now();
+        compileGate.compiling = false;
+        for (const object of culled) object.frustumCulled = true;
+        if (!cancelled) {
+          compiledAt.current = performance.now();
+          performance.mark("ready:compiled");
+        }
       });
     return () => {
       cancelled = true;
+      compileGate.compiling = false;
     };
   }, [gl, scene, camera]);
 
@@ -69,6 +93,7 @@ export default function ReadyProbe() {
         };
       }
       w.frames += 1;
+      performance.mark(`ready:warmup${w.frames}`);
       if (w.frames === WARMUP_FRAMES) w.restore?.();
       return;
     }
@@ -80,6 +105,7 @@ export default function ReadyProbe() {
       stableFrames.current >= STABLE_FRAMES ||
       (waited > FALLBACK_MS && framesSinceCompile.current >= FALLBACK_FRAMES)
     ) {
+      performance.mark("ready:stable");
       setReady();
       // 批評用の自動撮影が、描画の準備ができたかを確かめるための印
       document.documentElement.dataset.sceneReady = "1";

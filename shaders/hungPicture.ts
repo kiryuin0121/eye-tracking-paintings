@@ -9,12 +9,12 @@ import {
   mx_noise_float,
   smoothstep,
   texture,
+  uniform,
   uv,
-  vec2,
   vec3,
   vertexColor,
 } from "three/tsl";
-import type { Node } from "three/webgpu";
+import { type Node, Vector2 } from "three/webgpu";
 import type { MouldingStyle } from "@/lib/moulding";
 import { gildedMouldingNodes } from "./regildedFrame";
 import {
@@ -97,11 +97,18 @@ export function hungCanvasNodes(
   overlapCm: number,
   spot: SpotUniforms,
 ) {
-  const albedo = texture(map).rgb;
-  const cm = uv().sub(0.5).mul(vec2(sizeCm.width, sizeCm.height));
-  const fromTop = float(sizeCm.height / 2 - overlapCm).sub(cm.y);
-  const fromBottom = cm.y.add(sizeCm.height / 2 - overlapCm);
-  const fromSide = float(sizeCm.width / 2 - overlapCm).sub(abs(cm.x));
+  // 画像は後から差し替えられる（mapNode.value）。展示室が出た後に読む絵は、仮の画像で始める（段階 8）
+  const mapNode = texture(map);
+  const albedo = mapNode.rgb;
+  // 絵ごとの値（大きさ、額縁の縁の重なり）は uniform で渡す。数値をシェーダーに書き込むと、
+  // 絵ごとに別のシェーダーになり、読み込みのコンパイルが絵の枚数だけ増える（段階 8）
+  const size = uniform(new Vector2(sizeCm.width, sizeCm.height));
+  const overlap = uniform(overlapCm);
+  const cm = uv().sub(0.5).mul(size);
+  const inner = size.mul(0.5).sub(overlap);
+  const fromTop = inner.y.sub(cm.y);
+  const fromBottom = cm.y.add(inner.y);
+  const fromSide = inner.x.sub(abs(cm.x));
   const lipShade = float(1)
     .sub(
       float(1)
@@ -139,5 +146,6 @@ export function hungCanvasNodes(
     colorNode: albedo.mul(mix(float(1), lipShade, 0.7)),
     roughnessNode: roughness,
     emissiveNode: lit,
+    mapNode,
   };
 }

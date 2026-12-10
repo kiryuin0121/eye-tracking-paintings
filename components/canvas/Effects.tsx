@@ -23,6 +23,7 @@ import {
 } from "three/tsl";
 import { RenderPipeline, Vector3, type WebGPURenderer } from "three/webgpu";
 import { tourRuntime } from "@/lib/tour/runtime";
+import { compileGate } from "./ReadyProbe";
 
 // 写真らしさの後処理。どれも「気づかれない強さ」に留める（強くすると加工した CG に見える）
 // - ブルーム: しきい値を高くし、金の稜線やニスの最も明るい光だけをにじませる
@@ -134,6 +135,8 @@ export default function Effects({
       const k = 1 - Math.exp(-8 * Math.min(delta, 0.1));
       focus.value += (distance - focus.value) * k;
     }
+    // 前倒しのコンパイルの間は描かない（読み込み画面の下なので見えない。ReadyProbe）
+    if (compileGate.compiling) return;
     pipeline.render();
   }, 1);
 

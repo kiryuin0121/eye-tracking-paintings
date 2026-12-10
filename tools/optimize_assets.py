@@ -6,7 +6,8 @@
 - 変換前のファイルは assets-src/optimized-originals/（Git の対象外）へ移し、そこから変換して public に書き出す。
   何度実行しても同じ結果になる。素材を作るスクリプト（build_rail_frame.py など）を流し直して
   public に元の形式のファイルが出てきたら、それを新しい元として移し直す
-- 法線マップや、チャンネルをデータとして使う画像: WebP のロスレス（値は 1 つも変わらない）
+- チャンネルをデータとして使う画像（壁紙の柄）: WebP のロスレス（値は 1 つも変わらない）
+- 法線マップ: WebP の品質 95（段階 8。角度の差は平均 約 1 度で、画面では見分けられない。額縁 3.3MB → 0.6MB、ひび割れ 1.7MB → 0.16MB）
 - 色と AO: WebP の品質 90
 - 解像度は変えない（額縁の 4096px は、寄ったときの細部に必要）
 - 額縁の glb: meshopt で形を圧縮する（gltf-transform）。drei の useGLTF は meshopt を標準で読める
@@ -22,15 +23,15 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "public"
 ORIGINALS = ROOT / "assets-src" / "optimized-originals"
 
-# (public からの元のパス, 書き出すパス, ロスレスか)
+# (public からの元のパス, 書き出すパス, 品質。None はロスレス)
 IMAGES = [
-    ("models/green-man/textures/rail_color.jpg", "models/green-man/textures/rail_color.webp", False),
-    ("models/green-man/textures/rail_ao.jpg", "models/green-man/textures/rail_ao.webp", False),
-    ("models/green-man/textures/rail_normal.png", "models/green-man/textures/rail_normal.webp", True),
-    ("paintings/mona-lisa/craquelure-normal.png", "paintings/mona-lisa/craquelure-normal.webp", True),
+    ("models/green-man/textures/rail_color.jpg", "models/green-man/textures/rail_color.webp", 90),
+    ("models/green-man/textures/rail_ao.jpg", "models/green-man/textures/rail_ao.webp", 90),
+    ("models/green-man/textures/rail_normal.png", "models/green-man/textures/rail_normal.webp", 95),
+    ("paintings/mona-lisa/craquelure-normal.png", "paintings/mona-lisa/craquelure-normal.webp", 95),
     # 壁紙の柄は R = 柄の形、G = 刷りの濃淡のデータなので、ロスレスにする
-    ("textures/wallpaper/damask-tile.png", "textures/wallpaper/damask-tile.webp", True),
-    ("textures/wallpaper/damask-normal.png", "textures/wallpaper/damask-normal.webp", True),
+    ("textures/wallpaper/damask-tile.png", "textures/wallpaper/damask-tile.webp", None),
+    ("textures/wallpaper/damask-normal.png", "textures/wallpaper/damask-normal.webp", None),
 ]
 
 GLBS = [
@@ -60,15 +61,15 @@ def kb(path: pathlib.Path) -> str:
 
 
 def main() -> None:
-    for rel, out_rel, lossless in IMAGES:
+    for rel, out_rel, quality in IMAGES:
         original = take_original(rel)
         out = PUBLIC / out_rel
         image = Image.open(original)
         image = image.convert("RGB")
-        if lossless:
+        if quality is None:
             image.save(out, "WEBP", lossless=True, quality=100, method=6)
         else:
-            image.save(out, "WEBP", quality=90, method=6)
+            image.save(out, "WEBP", quality=quality, method=6)
         print(f"{rel}: {kb(original)} -> {out_rel}: {kb(out)}")
 
     for rel in GLBS:

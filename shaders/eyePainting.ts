@@ -16,7 +16,7 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
-import { type Node, Vector2 } from "three/webgpu";
+import { type Node, Vector2, Vector4 } from "three/webgpu";
 import { eyeXRange, maxLidDrop } from "@/lib/eyeLids";
 import type { Painting } from "@/lib/paintings";
 
@@ -58,6 +58,44 @@ const LID_GROW_PX = 10;
 const LID_CREASE_SHADE = 0.08;
 const LID_CLOSED_DARKEN = 0.05;
 
+// 目は 2 つで固定（絵ごとの値はすべて uniform で渡し、目が動く絵が何枚あっても同じシェーダーを使う。段階 8）
+export const EYE_COUNT = 2;
+
+// 絵ごとの値。数値をシェーダーに書き込むと、絵ごとに別の（いちばん重い）シェーダーになり、
+// 読み込みのコンパイルが絵の枚数だけ増える。ここで uniform にしておく
+function paintingUniforms(painting: Painting) {
+  const { rect, width: cropW, height: cropH } = painting.eyeRegion;
+  const c = painting.eyeLayers;
+  if (!c) throw new Error(`${painting.id} に目元の層がありません`);
+  if (painting.eyes.length !== EYE_COUNT)
+    throw new Error(`${painting.id} の目の数が ${EYE_COUNT} ではありません`);
+  return {
+    rect: uniform(new Vector4(rect.x, rect.y, rect.width, rect.height)),
+    crop: uniform(new Vector2(cropW, cropH)),
+    visibleSoft: uniform(
+      new Vector2(c.visibleSoftTopPx, c.visibleSoftBottomPx),
+    ),
+    lidBandPx: uniform(c.lidBandPx),
+    lidSkinPx: uniform(c.lidSkinPx),
+    lidEdgeInsetPx: uniform(c.lidEdgeInsetPx),
+    lidRoundShade: uniform(c.lidRoundShade),
+    lidEdgeSoftPx: uniform(c.lidEdgeSoftPx),
+    eyes: painting.eyes.map((eye) => {
+      const [x0, x1] = eyeXRange(eye);
+      const layer = eye.irisLayer;
+      return {
+        xRange: uniform(new Vector2(x0, x1)),
+        // 閉じきるまでに下ろす量（px）。0 で割らないよう 1 以上
+        maxDrop: uniform(Math.max(maxLidDrop(eye, cropW), 1)),
+        // 虹彩の層の位置と大きさ（px）。層が無い目は大きさ 0（読まない）
+        iris: uniform(
+          new Vector4(layer?.x ?? 0, layer?.y ?? 0, layer?.size ?? 0, 0),
+        ),
+      };
+    }),
+  };
+}
+
 // 絵の表面の色（段階 4）。
 // 絵全体（縮めた画像）の上に、目元だけ層を合成した色を重ねる。合成の順は eye_layers.py の composite と同じ:
 //   下地 under × 比 ratio → 虹彩（目の開いた範囲で切り抜く）→ まぶたを下ろす（× lidRatio）→ × 暗いひび strong → 白い傷 scratch
@@ -67,9 +105,10 @@ export function createEyePainting(
   layers: EyeLayerTextures,
   painting: Painting,
 ) {
-  const { rect, width: cropW, height: cropH } = painting.eyeRegion;
-  const constants = painting.eyeLayers;
-  if (!constants) throw new Error(`${painting.id} に目元の層がありません`);
+  const u = paintingUniforms(painting);
+  const rect = { x: u.rect.x, y: u.rect.y, width: u.rect.z, height: u.rect.w };
+  const cropW = u.crop.x;
+  const cropH = u.crop.y;
 
   const uniforms = {
     // 目ごとの虹彩のずれ（目元の画像の px、右と下が正）
@@ -83,9 +122,6 @@ export function createEyePainting(
   // 目元の画像の px（左上が原点）で層を読む。層の画像は上下を反転して読み込まれている
   const read = (map: Texture, x: FloatNode, y: FloatNode) =>
     texture(map, vec2(x.div(cropW), float(1).sub(y.div(cropH))));
-
-  // 目ごとの、閉じきるまでに下ろす量（px）
-  const maxDrop = painting.eyes.map((eye) => maxLidDrop(eye, cropW));
 
   const colorNode = Fn(() => {
     const p = uv();
@@ -116,51 +152,46 @@ export function createEyePainting(
     const lower = profile.g;
     const closed = profile.b;
 
-    painting.eyes.forEach((eye, i) => {
-      const [x0, x1] = eyeXRange(eye);
-      const inEye = step(x0 - 1, qx).mul(step(qx, x1 + 1));
+    u.eyes.forEach((eye, i) => {
+      const x0 = eye.xRange.x;
+      const x1 = eye.xRange.y;
+      const maxDrop = eye.maxDrop;
+      const inEye = step(x0.sub(1), qx).mul(step(qx, x1.add(1)));
       // 列ごとに下ろす量は、その列の開き（閉じた線までの距離）の平方根に比例させる。
       // 弧のまま同じ量を下ろすと、両端が先に下まぶたに当たって目頭・目尻から閉じ（鉤の形）、
       // 開きに比例させると途中で縁がまっすぐになる。平方根はその間で、弧を保ったまま両端が遅れて動く
       const gap = max(closed.sub(upper), 0);
       // 目頭・目尻の近く（描かれた角の影）は、さらに動きを弱める。右の目の目頭は影が広く、縁が肌の上へはみ出したため
       const cornerTaper = gap
-        .div(Math.max(maxDrop[i], 1))
+        .div(maxDrop)
         .clamp(0, 1)
         .sqrt()
-        .mul(
-          smooth01(min(qx.sub(x0), float(x1).sub(qx)).div(LID_CORNER_TAPER_PX)),
-        );
+        .mul(smooth01(min(qx.sub(x0), x1.sub(qx)).div(LID_CORNER_TAPER_PX)));
       const drop = uniforms.lidDrop[i].mul(cornerTaper);
       const offset = uniforms.offsets[i];
       // いまの上まぶたの線: 開いた線を弧の形のまま下ろし、閉じた線（下まぶた）に当たったら沿わせる。
       // 2 本の線の間を補間すると、途中で縁がまっすぐになる（本物の上まぶたは閉じる途中も弧を保つ）
       const topNow = smoothMin(upper.add(drop), closed, LID_MEET_PX);
       // 閉じた度合い（0〜1）。閉じるにつれて縁をぼかし、帯を少し肌の色に寄せる
-      const closing = uniforms.lidDrop[i]
-        .div(Math.max(maxDrop[i], 1))
-        .clamp(0, 1);
+      const closing = uniforms.lidDrop[i].div(maxDrop).clamp(0, 1);
 
       // 虹彩: 目の開いた範囲（いまの上まぶたと下まぶたの間）でだけ見える。縁はやわらかく
-      const visible = smooth01(
-        qy.sub(topNow).div(constants.visibleSoftTopPx).add(0.5),
-      )
-        .mul(
-          smooth01(lower.sub(qy).div(constants.visibleSoftBottomPx).add(0.5)),
-        )
+      const visible = smooth01(qy.sub(topNow).div(u.visibleSoft.x).add(0.5))
+        .mul(smooth01(lower.sub(qy).div(u.visibleSoft.y).add(0.5)))
         .mul(inEye);
-      const layer = eye.irisLayer;
-      if (layer) {
-        const lx = qx.sub(layer.x).sub(offset.x);
-        const ly = qy.sub(layer.y).sub(offset.y);
+      {
+        const size = eye.iris.z;
+        const lx = qx.sub(eye.iris.x).sub(offset.x);
+        const ly = qy.sub(eye.iris.y).sub(offset.y);
         const iris = texture(
           layers.iris[i],
-          vec2(lx.div(layer.size), float(1).sub(ly.div(layer.size))),
+          vec2(lx.div(max(size, 1)), float(1).sub(ly.div(max(size, 1)))),
         );
+        // 層の外（大きさ 0 の目はどこも外）は虹彩を重ねない
         const insideLayer = step(0, lx)
-          .mul(step(lx, layer.size - 1))
+          .mul(step(lx, size.sub(1)))
           .mul(step(0, ly))
-          .mul(step(ly, layer.size - 1));
+          .mul(step(ly, size.sub(1)));
         const alpha = iris.a.mul(insideLayer).mul(visible);
         out.assign(mix(out, iris.rgb, alpha));
       }
@@ -185,14 +216,12 @@ export function createEyePainting(
       // 下ろした量に応じて、まぶたらしい陰影（内側へ読む、丸みの陰、肌に寄せる）を効かせる。
       // 下ろしていない所では元の絵とそろうので、元の縁と下ろした縁が二重にならない
       const grow = smooth01(shift.div(LID_GROW_PX));
-      const crease = yo.sub(constants.lidBandPx + constants.lidSkinPx);
-      const bandTop = yn.sub(constants.lidBandPx);
+      const crease = yo.sub(u.lidBandPx.add(u.lidSkinPx));
+      const bandTop = yn.sub(u.lidBandPx);
       const inBand = step(bandTop, qy);
-      const srcBand = qy.sub(shift).sub(grow.mul(constants.lidEdgeInsetPx));
+      const srcBand = qy.sub(shift).sub(grow.mul(u.lidEdgeInsetPx));
       const span = max(bandTop.sub(crease), 1);
-      const srcSkin = crease.add(
-        qy.sub(crease).mul(float(constants.lidSkinPx).div(span)),
-      );
+      const srcSkin = crease.add(qy.sub(crease).mul(u.lidSkinPx.div(span)));
       const srcY = mix(srcSkin, srcBand, inBand);
       const t = qy.sub(crease).div(span).clamp(0, 1);
       const skin = read(layers.low, qx, crease).rgb;
@@ -205,7 +234,7 @@ export function createEyePainting(
           // 陰は黒でなく肌の陰の色（赤茶）へ寄せる。黄土色の肌を一様に暗くすると、オリーブ色に転ぶ
           vec3(1).sub(
             LID_SHADE_TINT.mul(
-              float(constants.lidRoundShade)
+              u.lidRoundShade
                 .mul(mix(t.mul(t), float(1), inBand))
                 // しわの側にもゆるい陰を足して、上・中央・閉じる線の丸みを作る
                 .add(
@@ -220,7 +249,7 @@ export function createEyePainting(
           ),
         )
         .toVar();
-      const edgeSoft = closing.add(1).mul(constants.lidEdgeSoftPx);
+      const edgeSoft = closing.add(1).mul(u.lidEdgeSoftPx);
       const m = smooth01(yn.sub(qy).div(edgeSoft).add(0.5))
         .mul(step(crease, qy))
         .mul(smooth01(lower.sub(qy).div(4).add(0.5)))
