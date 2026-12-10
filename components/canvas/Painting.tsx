@@ -3,7 +3,7 @@
 import { useTexture } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useControls } from "leva";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { normalWorld } from "three/tsl";
 import {
   NoColorSpace,
@@ -147,22 +147,25 @@ export default function Painting({
   );
   // ニスの層だけが映す展示室（lib/galleryEnvironment.ts）。斜めから見たときの鈍い艶になる
   const gl = useThree((state) => state.gl) as unknown as WebGPURenderer;
-  const [varnishEnvironment, setVarnishEnvironment] = useState<Texture | null>(
-    null,
-  );
-  useEffect(() => {
+  // 描画の最初から用意しておく（段階 8）。以前は描いた後に作って材質を作り直していたので、
+  // 読み込み画面の裏の前倒しのコンパイル（ReadyProbe）が捨てられる材質に使われ、
+  // 本物の材質（目元を含むいちばん重いシェーダー）が展示室を出した後にコンパイルされて止まっていた
+  const varnish = useMemo(() => {
     const pmrem = new PMREMGenerator(gl);
-    const environment = pmrem.fromScene(
+    const texture = pmrem.fromScene(
       createVarnishEnvironmentScene(),
       0.02,
     ).texture;
-    setVarnishEnvironment(environment);
-    return () => {
-      setVarnishEnvironment(null);
-      environment.dispose();
-      pmrem.dispose();
-    };
+    return { pmrem, texture };
   }, [gl]);
+  useEffect(
+    () => () => {
+      varnish.texture.dispose();
+      varnish.pmrem.dispose();
+    },
+    [varnish],
+  );
+  const varnishEnvironment: Texture | null = varnish.texture;
 
   const finish = useMemo(
     () =>

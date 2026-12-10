@@ -23,16 +23,18 @@ import {
   smoothstep,
   step,
   texture,
+  uniform,
   vec2,
   vec3,
 } from "three/tsl";
-import type { Node } from "three/webgpu";
+import { Color, type Node, Vector2 } from "three/webgpu";
 import { noise4 } from "./noiseTexture";
 import {
   litSurface,
   type SpotUniforms,
   spotDirection,
   spotIrradiance,
+  spotUniforms,
 } from "./virtualLight";
 
 export type DamaskWallStyle = {
@@ -110,14 +112,91 @@ function softRect(
   cm: Node<"vec2">,
   center: Node<"vec2">,
   half: Node<"vec2">,
-  softness: number,
+  softness: Node<"float">,
 ) {
   const outside = abs(cm.sub(center)).sub(half);
   return float(1)
-    .sub(smoothstep(float(-softness), float(softness), outside.x))
-    .mul(
-      float(1).sub(smoothstep(float(-softness), float(softness), outside.y)),
-    );
+    .sub(smoothstep(softness.negate(), softness, outside.x))
+    .mul(float(1).sub(smoothstep(softness.negate(), softness, outside.y)));
+}
+
+// 壁ごとの値を uniform にし、灯と台座の数を枠の数にそろえる（段階 8）。
+// 数値をシェーダーに書き込むと、壁ごと（灯の数・位置ごと）に別のシェーダーになり、
+// 読み込みのコンパイルが壁の数だけ増えていた。枠が余った分は、光が届かない・影が無い値にして飛ばす
+export const WALL_POOL_SLOTS = 13;
+export const WALL_PANEL_SLOTS = 1;
+const FAR = 1e5;
+
+function uniformRect(rect: WallRect, shadow: RectShadow) {
+  return {
+    center: uniform(new Vector2(...rect.center)),
+    half: uniform(new Vector2(rect.width / 2, rect.height / 2)),
+    shadowOffset: uniform(new Vector2(shadow.offsetX, shadow.offsetY)),
+    softness: uniform(shadow.softness),
+    strength: uniform(shadow.strength),
+  };
+}
+
+const EMPTY_RECT: WallRect = { center: [FAR, FAR], width: 0, height: 0 };
+const NO_SHADOW: RectShadow = {
+  offsetX: 0,
+  offsetY: 0,
+  softness: 1,
+  strength: 0,
+};
+
+function uniformLayout(layout: DamaskWallLayout) {
+  if (layout.pools.length > WALL_POOL_SLOTS)
+    throw new Error(`壁の灯が枠（${WALL_POOL_SLOTS}）を超えています`);
+  if (layout.panels.length > WALL_PANEL_SLOTS)
+    throw new Error(`壁の台座が枠（${WALL_PANEL_SLOTS}）を超えています`);
+  const pools = Array.from({ length: WALL_POOL_SLOTS }, (_, i) => {
+    const pool = layout.pools[i];
+    if (pool)
+      return { spot: pool.spot, ...uniformRect(pool.frame, pool.shadow) };
+    // 使わない枠: 円錐の判定（cos が 2 を超えることは無い）で必ず飛ばす
+    const spot = spotUniforms({
+      position: [0, 0, 0],
+      target: [0, 0, -1],
+      angle: 0.1,
+      penumbra: 0,
+      intensity: 0,
+      color: "#000000",
+    });
+    spot.coneCos.value = 2;
+    return { spot, ...uniformRect(EMPTY_RECT, NO_SHADOW) };
+  });
+  const panels = Array.from({ length: WALL_PANEL_SLOTS }, (_, i) => {
+    const panel = layout.panels[i];
+    return panel
+      ? uniformRect(panel, panel.shadow)
+      : uniformRect(EMPTY_RECT, NO_SHADOW);
+  });
+  const wash = layout.wash;
+  const eyeRise = wash.topY - wash.eyeY;
+  const eyeDistanceSq = eyeRise ** 2 + wash.distance ** 2;
+  return {
+    period: uniform(new Vector2(layout.periodCm.x, layout.periodCm.y)),
+    paperPeriod: uniform(layout.paperPeriodCm),
+    halfBounds: uniform(
+      new Vector2(layout.bounds.width / 2, layout.bounds.height / 2),
+    ),
+    // フリーズが無い壁は、境目をはるか上に置く
+    friezeFromY: uniform(layout.frieze ? layout.frieze.fromY : FAR),
+    friezeColor: uniform(new Color(layout.frieze?.color ?? "#000000")),
+    wash: {
+      topY: uniform(wash.topY),
+      distance: uniform(wash.distance),
+      eyeDistanceSq: uniform(eyeDistanceSq),
+      eyeCos: uniform(wash.distance / Math.sqrt(eyeDistanceSq)),
+      falloff: uniform(wash.falloff),
+      spacing: uniform(wash.spacing),
+      irradiance: uniform(wash.irradiance),
+      color: uniform(new Color(wash.color)),
+    },
+    pools,
+    panels,
+  };
 }
 
 // 接線空間の法線（-1〜1）を 2 つ重ねる（ホワイトアウト合成）
@@ -133,30 +212,29 @@ export function damaskWallNodes(
 ) {
   // 壁の上の位置（cm、壁の中心が原点）。壁は xy 平面の形（平面、または入口の穴のある形）
   const cm = positionLocal.xy;
+  const u = uniformLayout(layout);
 
   // ロール（縦長の紙）ごとの違い: 柄合わせのわずかな上下のずれと、明るさの差
-  const roll = floor(cm.x.div(layout.periodCm.x));
+  const roll = floor(cm.x.div(u.period.x));
   const rollShift = hash(roll).sub(0.5).mul(0.35); // cm
   const rollTone = hash(roll.add(17.3)).sub(0.5).mul(0.05);
   const patternUv = vec2(
-    cm.x.div(layout.periodCm.x),
-    cm.y.add(rollShift).div(layout.periodCm.y),
+    cm.x.div(u.period.x),
+    cm.y.add(rollShift).div(u.period.y),
   );
 
   const tile = texture(textures.tile, patternUv);
   // フリーズの範囲（1）では柄を刷らない
-  const plain: Node<"float"> = layout.frieze
-    ? step(float(layout.frieze.fromY), cm.y)
-    : float(0);
+  const plain: Node<"float"> = step(u.friezeFromY, cm.y);
   const coverage = (style.invertMotif ? tile.r.oneMinus() : tile.r).mul(
     plain.oneMinus(),
   );
   const density = tile.g;
 
   // 継ぎ目: ロールの端からの距離（cm）。紙の端は細く暗い線になり、わずかに浮く
-  const rollPosition = fract(cm.x.div(layout.periodCm.x));
+  const rollPosition = fract(cm.x.div(u.period.x));
   const edgeDistance = min(rollPosition, rollPosition.oneMinus()).mul(
-    layout.periodCm.x,
+    u.period.x,
   );
   const seam = float(1).sub(smoothstep(0.0, 0.12, edgeDistance));
 
@@ -166,9 +244,9 @@ export function damaskWallNodes(
   const wave = noise4(cm.mul(0.008).add(vec2(7.7, 1.9))).zw.mul(0.018);
 
   // 部屋の角の暗がり: 隣の壁・床・天井からの距離（cm）
-  const toSide = float(layout.bounds.width / 2).sub(abs(cm.x));
-  const toFloor = cm.y.add(layout.bounds.height / 2);
-  const toCeiling = float(layout.bounds.height / 2).sub(cm.y);
+  const toSide = u.halfBounds.x.sub(abs(cm.x));
+  const toFloor = cm.y.add(u.halfBounds.y);
+  const toCeiling = u.halfBounds.y.sub(cm.y);
   const cornerShade = float(1)
     .sub(exp(toSide.div(-35)).mul(0.32))
     .mul(float(1).sub(exp(toFloor.div(-25)).mul(0.25)))
@@ -184,22 +262,18 @@ export function damaskWallNodes(
     )
     // 廻り縁が真下の壁に落とす、幅 3cm ほどのやわらかい影
     .mul(
-      layout.frieze
-        ? float(1).sub(
-            exp(
-              max(float(layout.frieze.fromY - 8).sub(cm.y), float(0)).div(-1.5),
-            )
-              .mul(step(cm.y, float(layout.frieze.fromY - 8)))
-              .mul(0.35),
-          )
-        : float(1),
+      float(1).sub(
+        exp(max(u.friezeFromY.sub(8).sub(cm.y), float(0)).div(-1.5))
+          .mul(step(cm.y, u.friezeFromY.sub(8)))
+          .mul(0.35),
+      ),
     );
 
   // 台座ごとに: 周りの壁にできる、光の回り込みにくい暗がりと、台座が壁に落とす影
   let shading: Node<"float"> = cornerShade;
-  for (const panel of layout.panels) {
-    const center = vec2(...panel.center);
-    const half = vec2(panel.width / 2, panel.height / 2);
+  for (const panel of u.panels) {
+    const center = panel.center;
+    const half = panel.half;
     const local = cm.sub(center);
     const outside = max(abs(local).sub(half), vec2(0, 0));
     // 光は左上から当たるので、暗がりは下と右に寄せ、上と左はごく弱くする。幅は台座の厚み程度
@@ -213,30 +287,23 @@ export function damaskWallNodes(
     // 台座の長方形を光の向きにずらした形を、縁をぼかして計算する
     const cast = softRect(
       cm,
-      center.add(vec2(panel.shadow.offsetX, panel.shadow.offsetY)),
+      center.add(panel.shadowOffset),
       half,
-      panel.shadow.softness,
+      panel.softness,
     );
-    shading = shading
-      .mul(contact)
-      .mul(float(1).sub(cast.mul(panel.shadow.strength)));
+    shading = shading.mul(contact).mul(float(1).sub(cast.mul(panel.strength)));
   }
 
   const colorNode = Fn(() => {
     // 刷りの濃い所ほど柄の色がしっかり乗る。かすれた所は地の色が透ける
     const ink = coverage.mul(mix(float(0.55), float(1), density));
     const paper = mix(color(style.ground), color(style.pattern), ink);
-    const base = layout.frieze
-      ? mix(paper, color(layout.frieze.color), plain)
-      : paper;
+    const base = mix(paper, u.friezeColor, plain);
     const tone = float(1).add(mottle).add(rollTone).sub(seam.mul(0.25));
     return base.mul(tone).mul(shading);
   })();
 
-  const paperRough = texture(
-    textures.paperRoughness,
-    cm.div(layout.paperPeriodCm),
-  ).r;
+  const paperRough = texture(textures.paperRoughness, cm.div(u.paperPeriod)).r;
   // 柄（刷り）はサテン調。濃く刷れた所ほど艶がある。地は艶消しの紙
   const roughnessNode = mix(
     float(style.groundRoughness),
@@ -265,7 +332,7 @@ export function damaskWallNodes(
         patternNormal.z,
       ),
     );
-    const paper = texture(textures.paperNormal, cm.div(layout.paperPeriodCm))
+    const paper = texture(textures.paperNormal, cm.div(u.paperPeriod))
       .xyz.mul(2)
       .sub(1);
     const paperSoft = normalize(vec3(paper.xy.mul(0.6), paper.z));
@@ -299,31 +366,29 @@ export function damaskWallNodes(
     const roughness = roughnessNode.toVar();
     const normal = bumpedWorld.toVar();
     // ウォールウォッシャー: 天井際に壁と平行に並んだ光。壁の位置ごとに、真上の手前から当たる
-    const rise = float(layout.wash.topY).sub(cm.y);
-    const washDir = up.mul(rise).add(wallNormal.mul(layout.wash.distance));
-    const eyeRise = layout.wash.topY - layout.wash.eyeY;
-    const eyeDistanceSq = eyeRise ** 2 + layout.wash.distance ** 2;
+    const rise = u.wash.topY.sub(cm.y);
+    const washDir = up.mul(rise).add(wallNormal.mul(u.wash.distance));
     // 線状の光源は距離の 2 乗ではなく、ほぼ距離に反比例して弱まる。目の高さで irradiance になるように
-    const washFalloff = float(eyeDistanceSq)
+    const washFalloff = u.wash.eyeDistanceSq
       .div(dot(washDir, washDir))
-      .pow(layout.wash.falloff);
+      .pow(u.wash.falloff);
     const washCos = washDir.normalize().dot(wallNormal);
-    const eyeCos = layout.wash.distance / Math.sqrt(eyeDistanceSq);
+    const eyeCos = u.wash.eyeCos;
     // 器具ごとの扇形（スカロップ）: 器具の間隔で、天井際ほど明暗がはっきりし、下へ行くほど均される
-    const spacing = layout.wash.spacing;
+    const spacing = u.wash.spacing;
     const phase = cm.x.div(spacing).fract().sub(0.5).abs().mul(2); // 器具の真下で 0、間で 1
     // フリーズの上では器具の明暗の差を 0.3 倍に（縦の筋が板張りの縞に見えた）
     const scallopDepth = float(0.8)
       .mul(smoothstep(float(180), float(0), rise))
       .mul(mix(float(1), float(0.3), plain));
     const scallop = float(1).sub(phase.mul(phase).mul(scallopDepth));
-    const washIrradiance = color(layout.wash.color).mul(
+    const washIrradiance = u.wash.color.mul(
       washFalloff
         .mul(washCos.div(eyeCos))
         .mul(scallop)
         // フリーズの明るさは壁紙の上部の 0.7〜0.8 倍に（批評役 2 体の合意）
         .mul(mix(float(1), float(0.75), plain))
-        .mul(layout.wash.irradiance),
+        .mul(u.wash.irradiance),
     );
     // ウォールウォッシャーの艶は弱める（天井際で白いかすみになる）。柄の艶はスポットの光で見せる
     const light = litSurface({
@@ -336,24 +401,21 @@ export function damaskWallNodes(
     }).toVar();
     // ダミーの絵を照らすスポットライトの光だまり。額縁がさえぎった所は影になる
     // 光の円錐の外（壁の大部分）では、光と艶の計算を飛ばす（2026-12-10、性能の改善）
-    for (const pool of layout.pools) {
+    for (const pool of u.pools) {
       const fromLight = positionWorld.sub(pool.spot.position).normalize();
       If(
         dot(fromLight, pool.spot.direction).greaterThan(pool.spot.coneCos),
         () => {
-          const half = vec2(pool.frame.width / 2, pool.frame.height / 2);
           const cast = softRect(
             cm,
-            vec2(...pool.frame.center).add(
-              vec2(pool.shadow.offsetX, pool.shadow.offsetY),
-            ),
-            half,
-            pool.shadow.softness,
+            pool.center.add(pool.shadowOffset),
+            pool.half,
+            pool.softness,
           );
           light.addAssign(
             litSurface({
               irradiance: spotIrradiance(pool.spot, wallNormal).mul(
-                float(1).sub(cast.mul(pool.shadow.strength)),
+                float(1).sub(cast.mul(pool.strength)),
               ),
               lightDir: spotDirection(pool.spot),
               albedo,

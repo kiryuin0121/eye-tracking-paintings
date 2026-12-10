@@ -189,6 +189,9 @@ export default function GalleryRoom({
     () => placeHangings(variant, monaLisa),
     [variant, monaLisa],
   );
+  // 最初に鑑賞する作品の壁。立つ人の視点は部屋の角が画面に入らない範囲なので、
+  // 止まっている間に見えるのはこの壁だけ。ほかの壁の絵の画像は展示室が出てから読む（段階 8）
+  const activeWall = placed.find((p) => p.hanging.id === activeStop)?.wall.id;
   // 壁付けのブラケット: 絵の掛け方から、空いた隙間に置く
   const sconces = useMemo(() => placeSconces(placed), [placed]);
 
@@ -254,10 +257,15 @@ export default function GalleryRoom({
             placed={p}
             variant={variant}
             monaLisa={p.hanging.id === "mona-lisa"}
+            deferImage={p.wall.id !== activeWall}
           />
         ) : (
           <WallMounted key={p.hanging.id} placed={p}>
-            <HungPicture hanging={p.hanging} spot={spots[i]} />
+            <HungPicture
+              hanging={p.hanging}
+              spot={spots[i]}
+              deferImage={p.wall.id !== activeWall}
+            />
           </WallMounted>
         ),
       )}
@@ -370,10 +378,12 @@ function StopBay({
   placed,
   variant,
   monaLisa,
+  deferImage,
 }: {
   placed: PlacedHanging;
   variant: GalleryVariant;
   monaLisa: boolean;
+  deferImage: boolean;
 }) {
   const panel = placed.panel as { width: number; height: number };
   const geometry = useMemo(
@@ -430,6 +440,7 @@ function StopBay({
           spot={virtualSpot}
           rail={placed.rail}
           castShadow
+          deferImage={deferImage}
         />
       )}
     </WallMounted>
@@ -942,7 +953,8 @@ function NextRoom({
       ))}
       {placed.map((p, i) => (
         <WallMounted key={p.hanging.id} placed={p}>
-          <HungPicture hanging={p.hanging} spot={spots[i]} />
+          {/* 隣の部屋の絵は、展示室の入口からしか見えないので、展示室が出てから読む */}
+          <HungPicture hanging={p.hanging} spot={spots[i]} deferImage />
         </WallMounted>
       ))}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, FLOOR_Y, midZ]}>

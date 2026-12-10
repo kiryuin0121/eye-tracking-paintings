@@ -113,4 +113,4 @@ export default function Frame({
   );
 }
 
-useGLTF.preload(FANCY_FRAME_02.url);
+// 先読みはしない。彫刻の額縁（Green Man）の無い絵でだけ使うので、要るときに読む（段階 8: 起動時の約 4.7MB の無駄）

@@ -7,8 +7,10 @@ import {
   max,
   normalLocal,
   positionLocal,
+  uniform,
   vec2,
 } from "three/tsl";
+import { Vector2 } from "three/webgpu";
 import { noise4 } from "./noiseTexture";
 
 // 台座の表面: 凹凸の無い艶消しの塗装（ユーザーの希望）。
@@ -26,10 +28,11 @@ export function panelSurfaceNodes(
   const mottle = noise4(p.xy.mul(0.04).add(vec2(5.3, 1.1))).z.mul(0.035);
   const grain = noise4(p.xy.mul(1.6).add(vec2(2.1, 9.4))).x.mul(0.012);
 
-  const outside = max(
-    abs(p.xy).sub(vec2(frameOuterCm.width / 2, frameOuterCm.height / 2)),
-    vec2(0, 0),
+  // 額縁の外寸は uniform で渡す（作品ごとに別のシェーダーにしない。段階 8）
+  const frameHalf = uniform(
+    new Vector2(frameOuterCm.width / 2, frameOuterCm.height / 2),
   );
+  const outside = max(abs(p.xy).sub(frameHalf), vec2(0, 0));
   const frameDistance = length(outside);
   const contact = float(1).sub(exp(frameDistance.div(-3.5)).mul(0.3));
 

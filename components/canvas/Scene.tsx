@@ -336,7 +336,8 @@ export default function Scene() {
           depthOfField={params.dof ?? 1}
         />
         {params.debug && <DebugProbe />}
-        <Stats />
+        {/* fps の表示は確認用（?debug / ?perf）だけ。本番の画面には出さない */}
+        {(params.debug || PERF_ON) && <Stats />}
       </Canvas>
       {/* 調整用の操作パネルは、確認用の表示（?debug）のときだけ出す */}
       <Leva hidden={!params.debug || params.clean} />
