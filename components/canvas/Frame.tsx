@@ -1,6 +1,6 @@
 "use client";
 
-import { useGLTF, useTexture } from "@react-three/drei";
+import { useGLTF } from "@react-three/drei";
 import { useEffect, useMemo } from "react";
 import { normalMap, vec2, vec3 } from "three/tsl";
 import {
@@ -10,6 +10,7 @@ import {
   MeshStandardNodeMaterial,
   NoColorSpace,
 } from "three/webgpu";
+import { useDecodedTexture } from "@/lib/decodedTexture";
 import {
   FANCY_FRAME_02,
   type FrameFit,
@@ -30,7 +31,7 @@ export default function Frame({
   showGoldMask?: boolean;
 }) {
   const { scene } = useGLTF(FANCY_FRAME_02.url);
-  const aoMap = useTexture(AO_URL, (texture) => {
+  const aoMap = useDecodedTexture(AO_URL, (texture) => {
     texture.colorSpace = NoColorSpace;
     texture.flipY = false; // glTF の UV に合わせる
   });
