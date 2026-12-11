@@ -1,0 +1,165 @@
+{
+  "id": "kiritan",
+  "title": "kiritan",
+  "artist": "きりゅういんしょーん",
+  "source": {
+    "url": "",
+    "license": "ユーザーの自作（Canva の生成 AI）"
+  },
+  "physicalSizeCm": {
+    "width": 58.0,
+    "height": 58
+  },
+  "pxPerCm": 87.172,
+  "gazeK": 0.5,
+  "restOffsetPx": {
+    "x": -46,
+    "y": 0
+  },
+  "eyeballRadiusPx": 90,
+  "eyes": [
+    {
+      "side": "imageLeft",
+      "iris": {
+        "x": 292,
+        "y": 293,
+        "radius": 48
+      },
+      "opening": {
+        "x": 242,
+        "y": 300,
+        "radiusX": 105,
+        "radiusY": 40
+      },
+      "lids": {
+        "corners": [[135, 296], [354, 329]],
+        "upper": [[175, 250], [290, 235]],
+        "lower": [[150, 338], [260, 345]],
+        "closed": [[150, 340], [260, 347]]
+      },
+      "highlight": {
+        "x": 285,
+        "y": 277,
+        "radius": 8
+      },
+      "irisLayer": {
+        "x": 230,
+        "y": 231,
+        "size": 125,
+        "shape": [62.0, 62.0, 48.0],
+        "atlas": [2, 2]
+      },
+      "safeRange": {
+        "minX": 200,
+        "maxX": 292
+      },
+      "correctionLayer": {
+        "x": 230,
+        "y": 231,
+        "size": 125,
+        "atlas": [158, 2]
+      },
+      "highlightLayer": {
+        "x": 272,
+        "y": 264,
+        "size": 27,
+        "atlas": [129, 2]
+      }
+    },
+    {
+      "side": "imageRight",
+      "iris": {
+        "x": 847,
+        "y": 270,
+        "radius": 43
+      },
+      "opening": {
+        "x": 813,
+        "y": 290,
+        "radiusX": 100,
+        "radiusY": 40
+      },
+      "lids": {
+        "corners": [[713, 307], [913, 290]],
+        "upper": [[750, 236], [870, 212]],
+        "lower": [[760, 330], [870, 325]],
+        "closed": [[760, 332], [870, 327]]
+      },
+      "highlight": {
+        "x": 839,
+        "y": 252,
+        "radius": 7
+      },
+      "irisLayer": {
+        "x": 790,
+        "y": 213,
+        "size": 115,
+        "shape": [57.0, 57.0, 43.0],
+        "atlas": [285, 2]
+      },
+      "safeRange": {
+        "minX": 779,
+        "maxX": 851
+      },
+      "correctionLayer": {
+        "x": 790,
+        "y": 213,
+        "size": 115,
+        "atlas": [429, 2]
+      },
+      "highlightLayer": {
+        "x": 827,
+        "y": 240,
+        "size": 25,
+        "atlas": [402, 2]
+      }
+    }
+  ],
+  "base": {
+    "file": "/paintings/kiritan/base.webp",
+    "width": 1264,
+    "height": 1264
+  },
+  "eyeRegion": {
+    "file": "/paintings/kiritan/eyes.webp",
+    "width": 1040,
+    "height": 500,
+    "rect": {
+      "x": 0.3837025316455696,
+      "y": 0.25712025316455694,
+      "width": 0.20569620253164558,
+      "height": 0.09889240506329114
+    }
+  },
+  "eyeLayers": {
+    "under": "/paintings/kiritan/eye-layers/under.webp",
+    "ratio": "/paintings/kiritan/eye-layers/ratio.webp",
+    "strong": "/paintings/kiritan/eye-layers/strong.webp",
+    "lidRatio": "/paintings/kiritan/eye-layers/lid-ratio.webp",
+    "scratch": "/paintings/kiritan/eye-layers/scratch.webp",
+    "lidRoundShade": 0.08,
+    "highlightFollow": 0.55,
+    "irisEdgePx": 7,
+    "irisShapeBlendPx": 6.0,
+    "correctionLidFade": 0.25,
+    "lidRatioDamp": 0,
+    "lidClosed": "/paintings/kiritan/eye-layers/lid-closed.webp",
+    "lidClosedAmount": 1,
+    "lidClosedDetail": 1,
+    "lidCloseByLerp": 1,
+    "lidShadeLayer": 1,
+    "visibleSlopeAware": 1,
+    "low": "/paintings/kiritan/eye-layers/low.webp",
+    "lidBandPx": 16,
+    "lidSkinPx": 40,
+    "lidEdgeInsetPx": 2.0,
+    "lidEdgeSoftPx": 8.0,
+    "visibleSoftTopPx": 6,
+    "visibleSoftBottomPx": 10,
+    "atlas": {
+      "file": "/paintings/kiritan/eye-layers/atlas.webp",
+      "width": 546,
+      "height": 129
+    }
+  }
+}

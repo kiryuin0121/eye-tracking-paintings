@@ -1,0 +1,150 @@
+{
+  "id": "kiritan",
+  "title": "kiritan",
+  "artist": "きりゅういんしょーん",
+  "_note": "元画像はユーザーの自作（Canva の生成 AI、1264×1264）。目が小さい（目の開きの幅 約 50px）ので、処理のためだけに 4 倍（Lanczos）へ拡大した original-x4.png から作る。表示する絵の全体（base）は元の解像度に戻す。実寸 58cm は両目の間隔（約 135px = 6.2cm）からの仮の値で、ユーザーの方針「見た目の品質が高くなる方」で、小さい方（1cm あたりの画素が多い）を採る",
+  "source": {
+    "path": "assets-src/paintings/kiritan/original-x4.png",
+    "url": "",
+    "license": "ユーザーの自作（Canva の生成 AI）"
+  },
+  "physicalHeightCm": 58,
+  "base": {
+    "longSide": 1264,
+    "quality": 90
+  },
+  "eyeRegion": {
+    "x": 1940,
+    "y": 1300,
+    "width": 1040,
+    "height": 500
+  },
+  "eyes": [
+    {
+      "side": "imageLeft",
+      "iris": {
+        "x": 292,
+        "y": 293,
+        "radius": 48
+      },
+      "opening": {
+        "x": 242,
+        "y": 300,
+        "radiusX": 105,
+        "radiusY": 40
+      },
+      "lids": {
+        "corners": [[135, 296], [354, 329]],
+        "upper": [[175, 250], [290, 235]],
+        "lower": [[150, 338], [260, 345]],
+        "closed": [[150, 340], [260, 347]]
+      },
+      "highlight": {
+        "x": 285,
+        "y": 277,
+        "radius": 8
+      }
+    },
+    {
+      "side": "imageRight",
+      "iris": {
+        "x": 847,
+        "y": 270,
+        "radius": 43
+      },
+      "opening": {
+        "x": 813,
+        "y": 290,
+        "radiusX": 100,
+        "radiusY": 40
+      },
+      "lids": {
+        "corners": [[713, 307], [913, 290]],
+        "upper": [[750, 236], [870, 212]],
+        "lower": [[760, 330], [870, 325]],
+        "closed": [[760, 332], [870, 327]]
+      },
+      "highlight": {
+        "x": 839,
+        "y": 252,
+        "radius": 7
+      }
+    }
+  ],
+  "eyeLayers": {
+    "detailSigmaPx": 3.5,
+    "output": "public/paintings/kiritan/eye-layers",
+    "work": "assets-src/paintings/kiritan/eye-layers",
+    "skinCopyShiftPx": -130,
+    "scleraModel": true,
+    "irisAlphaFromImage": true,
+    "irisGrainClip": [0.7, 1.3],
+    "irisRadialFill": true,
+    "irisRoundEdgePx": 7,
+    "skinCleanDots": true,
+    "skinCrackPower": 1.0,
+    "lidBandPx": 16,
+    "lidSkinPx": 40,
+    "lidCrackPower": 1.0,
+    "skinRatioNormalize": true,
+    "lidRoundShade": 0.08,
+    "lidLowBlurPx": 3,
+    "lidClosedImage": true,
+    "lidRatioDamp": 0,
+    "scleraShadeScale": 0.35,
+    "irisPaintedCorrection": true,
+    "irisVisibleScale": 0.5,
+    "irisThresholdMix": 0.25,
+    "frontHair": {
+      "eyes": ["imageRight"],
+      "gapPx": 3,
+      "abovePx": 40,
+      "skinLum": 0.17,
+      "hairLum": 0.11
+    },
+    "closedLidNatural": true,
+    "scleraCornerShadePx": 22,
+    "scleraCornerShade": 0.5,
+    "lidCloseByLerp": true,
+    "lidShadeLayer": true,
+    "lidShadeSmooth": true,
+    "scleraLowerShadePx": 9,
+    "scleraLowerShade": 0.35,
+    "lidShadeEdgePx": 6,
+    "scleraTextureCopy": {
+      "sigmaPx": 6
+    },
+    "scleraBrightChroma": true,
+    "irisLidMarginPx": 20,
+    "irisFillRampDeg": 40,
+    "lidShadeLineScleraRef": true,
+    "lidShadeLinePx": 6,
+    "fillStopAtUpperLine": true,
+    "visibleSlopeAware": true,
+    "lidBandDarken": [
+      {
+        "eye": "imageRight",
+        "abovePx": 26,
+        "belowPx": 9,
+        "fadePx": 8,
+        "strength": 0.22,
+        "endFade": 0.15
+      },
+      {
+        "eye": "imageLeft",
+        "abovePx": 20,
+        "belowPx": 9,
+        "fadePx": 8,
+        "strength": 0.15,
+        "endFade": 0.15
+      }
+    ],
+    "fillStopSoftPx": [1.5, 6]
+  },
+  "gazeK": 0.5,
+  "eyeballRadiusPx": 90,
+  "restOffsetPx": {
+    "x": -46,
+    "y": 0
+  }
+}

@@ -19,6 +19,7 @@ window.location.search.includes("trackbench");
 
 import LoadingScreen from "@/components/LoadingScreen";
 import ViewerInput from "@/components/ViewerInput";
+import { DIAG_ON, diag } from "@/lib/diag";
 import { FANCY_FRAME_02, fitFrame } from "@/lib/frameFit";
 import { findGalleryVariant, galleryVariants } from "@/lib/galleryVariants";
 import { findPainting } from "@/lib/paintings";
@@ -39,7 +40,7 @@ import DebugHud from "./DebugHud";
 import Effects from "./Effects";
 import Frame from "./Frame";
 import GalleryRoom, { CEILING_COLOR } from "./GalleryRoom";
-import Painting from "./Painting";
+import { DeferredEyePainting } from "./HungPicture";
 import RailFrame from "./RailFrame";
 import ReadyProbe from "./ReadyProbe";
 import TourCamera from "./TourCamera";
@@ -163,6 +164,14 @@ export default function Scene() {
   const painting = findPainting(params.painting);
   // 額縁: 彫刻の 1 辺のスキャンから組み立てたものがあればそれを使い、無ければ Poly Haven の額縁を伸ばして使う
   const railFrame = findRailFrame(painting.id);
+  // 額縁の内側の縁（同じ物を渡し続ける。変わると絵の材質が作り直される）
+  const frameLip = useMemo(
+    () =>
+      railFrame
+        ? { sightCm: railFrame.sightCm, heightCm: railFrame.lipHeightCm }
+        : null,
+    [railFrame],
+  );
   const fit = useMemo(
     () => fitFrame(FANCY_FRAME_02, painting.physicalSizeCm),
     [painting.physicalSizeCm],
@@ -257,10 +266,24 @@ export default function Scene() {
             trackTimestamp: PERF_ON,
           });
           await renderer.init();
+          if (DIAG_ON) {
+            // 調査用（?diag）: 描画の装置の喪失と、描画のエラーを記録に残す
+            const onLost = renderer.onDeviceLost;
+            renderer.onDeviceLost = (info) => {
+              diag(`描画の装置を失った: ${info.message} ${info.reason ?? ""}`);
+              onLost.call(renderer, info);
+            };
+            const onError = renderer.onError;
+            renderer.onError = (info) => {
+              diag(`描画のエラー: ${JSON.stringify(info).slice(0, 300)}`);
+              onError.call(renderer, info);
+            };
+          }
           return renderer;
         }}
       >
         {PERF_ON && <PerfProbe />}
+        {DIAG_ON && <DiagProbe />}
         {standing && <AdaptiveResolution maxDpr={maxDpr} />}
         {/* 背景色は天井と同じ紺（万一、面の隙間から見えても目立たない） */}
         <color attach="background" args={[CEILING_COLOR]} />
@@ -293,19 +316,15 @@ export default function Scene() {
           ) : (
             <Frame fit={fit} showGoldMask={params.goldMask} />
           )}
-          <Painting
+          <DeferredEyePainting
             painting={painting}
             fixedLid={params.lid}
             fixedGaze={params.gaze}
             spot={monaLisaSpot}
             stopId="mona-lisa"
-            frameLip={
-              railFrame
-                ? {
-                    sightCm: railFrame.sightCm,
-                    heightCm: railFrame.lipHeightCm,
-                  }
-                : null
+            frameLip={frameLip}
+            eager={
+              params.lid != null || params.gaze != null || frameLip === null
             }
           />
           <ReadyProbe />
@@ -353,6 +372,24 @@ export default function Scene() {
       )}
     </>
   );
+}
+
+// 調査用（?diag）: R3F の描画のループが回っているか（1 秒ごとに描画の回数を記録する）。
+// requestAnimationFrame は回っているのに描画が止まっている、を見分ける
+function DiagProbe() {
+  const count = useRef({ frames: 0, since: 0 });
+  useFrame(() => {
+    const c = count.current;
+    const now = performance.now();
+    c.frames += 1;
+    if (c.since === 0) c.since = now;
+    if (now - c.since >= 1000) {
+      diag(`描画のループ ${c.frames} 回/秒`);
+      c.frames = 0;
+      c.since = now;
+    }
+  });
+  return null;
 }
 
 // GPU の 1 フレームの時間（ms）を window.__gpuMs に溜める（?perf のときだけ）

@@ -7,7 +7,7 @@
 //     [カスティリオーネ] [モナリザ] [キルトの袖]
 //   左の壁                               右の壁
 //   [シャポー]                           [牛乳を注ぐ女]
-//   [kiritan の枠]                       [耳飾りの少女]
+//   [kiritan]                            [耳飾りの少女]
 //   [自画像]                             [天秤を持つ女]
 //     [インファンタ][アルノルフィーニ] 入口 [笑う騎士][絵画芸術]
 //          手前の壁（入口）
@@ -267,11 +267,11 @@ export const HANGINGS: Hanging[] = [
     along: 0,
     centerHeight: EYE_LINE_CM,
     kind: "stop",
-    // kiritan の画像が届くまでの仮の絵
-    title: "白貂を抱く貴婦人（kiritan の枠の仮の絵）",
-    artist: "レオナルド・ダ・ヴィンチ",
-    sizeCm: { width: 39, height: 54 },
-    image: "/paintings/gallery/lady-with-an-ermine.webp",
+    // 段階 10 で目が動く作品にした（目元の層が届くまでは、この止まった画像）
+    title: "kiritan",
+    artist: "きりゅういんしょーん",
+    sizeCm: { width: 58, height: 58 },
+    image: "/paintings/gallery/kiritan.webp",
     frame: "giltNarrow",
   },
   dummy(

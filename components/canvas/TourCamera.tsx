@@ -3,7 +3,9 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three/webgpu";
+import { diag } from "@/lib/diag";
 import { FLOOR_Y, VIEWER_EYE_HEIGHT_CM } from "@/lib/galleryRoom";
+import { buildDeparture, type Departure } from "@/lib/tour/departure";
 import { buildTourPath } from "@/lib/tour/path";
 import { tourRuntime, useTourStore } from "@/lib/tour/runtime";
 import { PERIMETER, perimeterPoint, type TourStop } from "@/lib/tour/stops";
@@ -34,11 +36,15 @@ const LOOK_LEAD_AT_REST = 0.25;
 const HEADING_MIX = 0.3;
 // 頭を回す速さ（臨界減衰のばね、1 秒あたり）
 const HEAD_OMEGA = 3.2;
-// 歩き出すとき、頭を回した・下がった分のずれを道筋へ溶かす距離（歩いた cm）。
+// 歩き出すとき、立っていた所（頭を回した・寄った・下がった所）から道筋へ合流するまでの距離（道筋の上の cm）。
 // 時間で溶かすと、下がった位置から歩き出したとき、最初に絵へまっすぐ寄る動きになった（2026-12-10 のユーザーの指摘）。
-// 歩いた距離で溶かすと、立っていた所から斜めに次の作品へ向かう道筋になる。ずれが大きいほど長い距離で溶かす
-const DEPART_BLEND_MIN_CM = 150;
+// 距離で合流すると、立っていた所から斜めに次の作品へ向かう道筋になる。道筋から離れているほど長い距離で合流する。
+// 合流は、立っていた所から道筋の先の点への曲線を一定の速さで歩く（lib/tour/departure.ts）。
+// 途中で逆向きに戻るときだけ、残ったずれを歩いた距離で溶かす
+const DEPART_BLEND_MIN_CM = 160;
 const DEPART_BLEND_PER_OFFSET = 3;
+// 合流する所は、次の作品までの残りのこの割合より手前
+const DEPART_JOIN_MAX_FRACTION = 0.6;
 // 揺れ: 上下（cm）と左右の傾き（度）、歩調（1 秒あたりの歩数）
 const BOB_CM = 0.5;
 const ROLL_DEG = 0.3;
@@ -107,6 +113,10 @@ export default function TourCamera({
     departOffset: new THREE.Vector3(),
     departS: 0,
     departSpan: DEPART_BLEND_MIN_CM,
+    // 止まっていた所から道筋へ合流する曲線（合流したら null）
+    departure: null as Departure | null,
+    // 歩き出したときの、目の高さからのずれ（近寄って身を乗り出した分。合流するまでに戻す）
+    departY: 0,
     // 今のフレームで、ずれを残している割合
     blend: 0,
     time: 0,
@@ -197,19 +207,47 @@ export default function TourCamera({
       w.yawV = 0;
       w.pitchV = 0;
       path.pointAt(w.s, scratch.current.point);
+      const away = Math.hypot(
+        camera.position.x - scratch.current.point.x,
+        camera.position.z - scratch.current.point.z,
+      );
+      const span = Math.min(
+        Math.max(DEPART_BLEND_MIN_CM, away * DEPART_BLEND_PER_OFFSET),
+        Math.abs(target - w.s) * DEPART_JOIN_MAX_FRACTION,
+      );
+      w.departure = buildDeparture(
+        path,
+        new THREE.Vector3(camera.position.x, 0, camera.position.z),
+        w.s,
+        w.s + Math.sign(target - w.s) * span,
+      );
+      w.departOffset.set(0, 0, 0);
+      w.departS = w.s;
+      w.departSpan = 1;
+      w.departY = camera.position.y - eyeY;
+    } else if (
+      w.departure &&
+      Math.sign(target - w.s) !== Math.sign(w.departure.sJ - w.departure.s0)
+    ) {
+      // 合流の途中で逆向きに戻る: 今の位置の道筋からのずれを、歩いた距離で溶かす
+      const dep = w.departure;
+      w.departY *= 1 - smoothstep(0, 1, (w.s - dep.s0) / (dep.sJ - dep.s0));
+      path.pointAt(w.s, scratch.current.point);
       w.departOffset.set(
         camera.position.x - scratch.current.point.x,
         0,
         camera.position.z - scratch.current.point.z,
       );
+      w.departure = null;
       w.departS = w.s;
       w.departSpan = Math.max(
         DEPART_BLEND_MIN_CM,
         w.departOffset.length() * DEPART_BLEND_PER_OFFSET,
       );
-    } else {
+    } else if (!w.departure) {
       // 歩いている途中で目標が変わった: 残っているずれを、今の位置から溶かし直す
       w.departOffset.multiplyScalar(w.blend);
+      w.departY *= w.blend;
       w.departS = w.s;
     }
     // 着くまでに溶かしきる（着いたら立つ人の視点の初期の位置にちょうど一致させる）
@@ -227,6 +265,7 @@ export default function TourCamera({
     // 次へ・戻るの依頼
     const { requests } = useTourStore.getState();
     if (requests.length > 0) {
+      diag(`次へ・戻るの要求を処理 ${requests.join(",")}`);
       useTourStore.setState({ requests: [] });
       for (const direction of requests) {
         const moving = tourRuntime.walking ? Math.sign(w.target - w.s) : 0;
@@ -254,7 +293,10 @@ export default function TourCamera({
     const command = THREE.MathUtils.clamp((desired - w.v) * 4, -ACCEL, ACCEL);
     w.a += (command - w.a) * (1 - Math.exp(-ACCEL_SMOOTH * dt));
     w.v += w.a * dt;
-    w.s += w.v * dt;
+    // 合流の曲線の上は、曲線の長さで一定の速さに歩く（道筋の弧長の進みに直す）
+    const dep = w.departure;
+    const joinScale = dep ? Math.abs(dep.sJ - dep.s0) / dep.length : 1;
+    w.s += w.v * dt * joinScale;
     // 行き過ぎたら、ちょうど止まる
     if (Math.sign(w.target - w.s) !== direction) {
       w.s = w.target;
@@ -274,10 +316,20 @@ export default function TourCamera({
     const legEnd = leg + 1 < stops.length ? stopS[leg + 1] : stopS[0] + length;
     const legFrac = (local - stopS[leg]) / (legEnd - stopS[leg]);
     const lateral = w.lateral[leg] * Math.sin(Math.PI * legFrac);
+    // 合流の曲線の上: 曲線の点と向き（横のずれは作品の所で 0 なので、歩き出した所はちょうど立っていた所）
+    // 目の高さのずれを戻す割合（合流の曲線の上は曲線の進みで、それ以外は道筋からのずれと同じ割合で）
+    let keepY = 0;
+    if (dep) {
+      const u = (w.s - dep.s0) / (dep.sJ - dep.s0);
+      keepY = 1 - smoothstep(0, 1, u);
+      if (u >= 1 || u < 0) w.departure = null;
+      else dep.at(w.s, point, tangent);
+    }
     point.x += tangent.z * lateral;
     point.z -= tangent.x * lateral;
     const blend = 1 - smoothstep(0, w.departSpan, Math.abs(w.s - w.departS));
     w.blend = blend;
+    if (!dep) keepY = blend;
     point.addScaledVector(w.departOffset, blend);
 
     // 揺れ（歩く速さに比例）
@@ -285,7 +337,7 @@ export default function TourCamera({
     w.phase += Math.PI * 2 * STEPS_PER_S * pace * dt;
     camera.position.set(
       point.x,
-      eyeY + Math.sin(w.phase) * BOB_CM * pace,
+      eyeY + Math.sin(w.phase) * BOB_CM * pace + w.departY * keepY,
       point.z,
     );
 
@@ -347,6 +399,7 @@ export default function TourCamera({
       Math.abs(w.yawV) + Math.abs(w.pitchV) < 0.01;
     if (settled) {
       const index = stopIndexAt(w.s);
+      diag(`着いた ${stops[index].id}`);
       tourRuntime.walking = false;
       tourRuntime.approaching = index;
       tourRuntime.focus.set(...stops[index].frame.center);
@@ -365,6 +418,8 @@ export default function TourCamera({
       distanceCm={(useInitial ? distanceCm : null) ?? current.viewingDistance}
       head={useInitial ? head : null}
       pinned={useInitial && pinned}
+      // 批評用に距離・向きを固定したときは近寄らない
+      approachCm={useInitial && pinned ? null : current.closeDistance}
     />
   );
 }

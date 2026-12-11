@@ -3,9 +3,11 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useControls } from "leva";
 import { useEffect, useMemo, useRef } from "react";
-import { normalWorld } from "three/tsl";
+import { normalWorld, texture } from "three/tsl";
 import {
+  type Mesh,
   NoColorSpace,
+  type Node,
   PMREMGenerator,
   SRGBColorSpace,
   type Texture,
@@ -20,7 +22,7 @@ import {
   craquelureNormalFile,
   type Painting as PaintingData,
 } from "@/lib/paintings";
-import type { FixedGaze } from "@/lib/params";
+import { type FixedGaze, readParams } from "@/lib/params";
 import { tourRuntime } from "@/lib/tour/runtime";
 import { createEyePainting } from "@/shaders/eyePainting";
 import { varnishedPanelNodes } from "@/shaders/varnishedPanel";
@@ -62,82 +64,24 @@ function horizontalRange(eye: PaintingData["eyes"][number], scale: number) {
   };
 }
 
-// 絵の板。大きさは実寸（cm）で、中心が原点
-export default function Painting({
-  painting,
-  fixedLid = null,
-  fixedGaze = null,
-  frameLip = null,
-  spot = null,
-  stopId = null,
-}: {
-  // 材質の中で計算するスポットライト（本物の灯が照らしていない分。lib/tour/stopLights.ts）
-  spot?: SpotUniforms | null;
-  // 見て回る順の中での、この作品の id。鑑賞中と近づき中だけ目が見ている人を追う
-  stopId?: string | null;
-  // 額縁の内側の縁（絵の見える範囲と、縁の頂の高さ）。縁が絵に落とす影に使う
-  frameLip?: {
-    sightCm: { width: number; height: number };
-    heightCm: number;
-  } | null;
-  painting: PaintingData;
-  // まぶたの開き具合を固定する（?lid=）。見た目の確認用
-  fixedLid?: number | null;
-  // 視線を固定する（?gaze=）。見た目の確認用
-  fixedGaze?: FixedGaze | null;
-}) {
-  const layerFiles = painting.eyeLayers;
-  if (!layerFiles) throw new Error(`${painting.id} に目元の層がありません`);
-  const baseMap = useDecodedTexture(painting.base.file, prepareColorTexture);
-  // 目元の層（tools/paintings/eye_layers.py）
-  const layerMaps = useDecodedTexture(
-    {
-      under: layerFiles.under,
-      ratio: layerFiles.ratio,
-      strong: layerFiles.strong,
-      scratch: layerFiles.scratch,
-      lidRatio: layerFiles.lidRatio,
-      low: layerFiles.low,
-      ...Object.fromEntries(
-        painting.eyes.map((eye, i) => [`iris${i}`, eye.irisLayer?.file ?? ""]),
-      ),
-    },
-    (textures) => {
-      for (const texture of Array.isArray(textures) ? textures : [textures])
-        prepareLayerTexture(texture);
-    },
-  ) as Record<string, Texture>;
-  const lidProfile = useMemo(
-    () => createLidProfileTexture(painting),
-    [painting],
-  );
-  useEffect(() => () => lidProfile.dispose(), [lidProfile]);
-  // 目ごとの、閉じきるまでに上まぶたを下ろす量 px
-  const maxDrops = useMemo(
-    () => painting.eyes.map((eye) => maxLidDrop(eye, painting.eyeRegion.width)),
-    [painting],
-  );
+// 動ける量に対する割合 ratio を、なめらかに 1 で頭打ちにするための倍率（ratio × 倍率 ≤ 1）。
+// SOFT_KNEE までは そのまま、その先は端へ漸近する（端に張り付いて止まらない）
+const SOFT_KNEE = 0.6;
+function softLimitScale(ratio: number) {
+  if (ratio <= SOFT_KNEE) return 1;
+  const over = ratio - SOFT_KNEE;
+  const room = 1 - SOFT_KNEE;
+  const limited = SOFT_KNEE + room * (1 - Math.exp(-over / room));
+  return limited / ratio;
+}
 
-  const surface = useMemo(
-    () =>
-      createEyePainting(
-        baseMap,
-        {
-          under: layerMaps.under,
-          ratio: layerMaps.ratio,
-          strong: layerMaps.strong,
-          scratch: layerMaps.scratch,
-          lidRatio: layerMaps.lidRatio,
-          low: layerMaps.low,
-          iris: painting.eyes.map((_, i) => layerMaps[`iris${i}`]),
-          lidProfile,
-        },
-        painting,
-      ),
-    [baseMap, layerMaps, lidProfile, painting],
-  );
+type FrameLip = {
+  sightCm: { width: number; height: number };
+  heightCm: number;
+} | null;
 
-  // 絵の表面（ニスの艶、ひび割れの凹凸、板の反り）。shaders/varnishedPanel.ts
+// 絵の表面（ニスの艶、ひび割れの凹凸、板の反り）。目が動く絵と止まった絵で共通
+function usePaintingFinish(painting: PaintingData, frameLip: FrameLip) {
   const craquelureMap = useDecodedTexture(
     craquelureNormalFile(painting),
     (texture) => {
@@ -176,6 +120,145 @@ export default function Painting({
       ),
     [craquelureMap, varnishEnvironment, painting.physicalSizeCm, frameLip],
   );
+
+  return finish;
+}
+
+// 材質の中のスポットライト（拡散だけ。ニスの艶は本物の灯のときだけ）とニスの照り返し
+function paintingEmissive(
+  spot: SpotUniforms | null,
+  finish: ReturnType<typeof varnishedPanelNodes>,
+  colorNode: Node<"vec3">,
+) {
+  return spot
+    ? finish.sheenNode.add(
+        litSurface({
+          irradiance: spotIrradiance(spot, normalWorld),
+          lightDir: spotDirection(spot),
+          albedo: colorNode.mul(finish.lipShade),
+          roughness: finish.roughnessNode,
+          normal: normalWorld,
+        }),
+      )
+    : finish.sheenNode;
+}
+
+// 目の動かない、同じ見た目の絵（2026-12-11）。目元の層と、いちばん重い目元のシェーダーを読み込みの待ちから外すため、
+// 展示室はまずこの絵で出し、目が動く絵（Painting）は裏で読んでコンパイルしてから入れ替える（HungPicture の EyePaintingSlot）。
+// 目元の外は目が動く絵と同じ色（eyePainting.ts の base）、目元は描かれたままの元の絵
+export function StillPainting({
+  painting,
+  frameLip = null,
+  spot = null,
+  visible = true,
+}: {
+  painting: PaintingData;
+  frameLip?: FrameLip;
+  spot?: SpotUniforms | null;
+  visible?: boolean;
+}) {
+  const baseMap = useDecodedTexture(painting.base.file, prepareColorTexture);
+  const finish = usePaintingFinish(painting, frameLip);
+  const colorNode = useMemo(
+    () => texture(baseMap).rgb as unknown as Node<"vec3">,
+    [baseMap],
+  );
+  const emissive = useMemo(
+    () => paintingEmissive(spot, finish, colorNode),
+    [spot, finish, colorNode],
+  );
+  const { width, height } = painting.physicalSizeCm;
+  return (
+    <mesh receiveShadow visible={visible}>
+      <planeGeometry args={[width, height]} />
+      <meshPhysicalNodeMaterial
+        colorNode={colorNode.mul(finish.lipShade)}
+        normalNode={finish.normalNode}
+        roughnessNode={finish.roughnessNode}
+        emissiveNode={emissive}
+        clearcoat={1}
+        clearcoatRoughnessNode={finish.clearcoatRoughnessNode}
+        clearcoatNormalNode={finish.clearcoatNormalNode}
+      />
+    </mesh>
+  );
+}
+
+// 絵の板。大きさは実寸（cm）で、中心が原点
+export default function Painting({
+  painting,
+  fixedLid = null,
+  fixedGaze = null,
+  frameLip = null,
+  spot = null,
+  stopId = null,
+}: {
+  // 材質の中で計算するスポットライト（本物の灯が照らしていない分。lib/tour/stopLights.ts）
+  spot?: SpotUniforms | null;
+  // 見て回る順の中での、この作品の id。鑑賞中と近づき中だけ目が見ている人を追う
+  stopId?: string | null;
+  // 額縁の内側の縁（絵の見える範囲と、縁の頂の高さ）。縁が絵に落とす影に使う
+  frameLip?: FrameLip;
+  painting: PaintingData;
+  // まぶたの開き具合を固定する（?lid=）。見た目の確認用
+  fixedLid?: number | null;
+  // 視線を固定する（?gaze=）。見た目の確認用
+  fixedGaze?: FixedGaze | null;
+}) {
+  const layerFiles = painting.eyeLayers;
+  if (!layerFiles) throw new Error(`${painting.id} に目元の層がありません`);
+  const baseMap = useDecodedTexture(painting.base.file, prepareColorTexture);
+  // 目元の層（tools/paintings/eye_layers.py）
+  const layerMaps = useDecodedTexture(
+    {
+      under: layerFiles.under,
+      ratio: layerFiles.ratio,
+      strong: layerFiles.strong,
+      scratch: layerFiles.scratch,
+      lidRatio: layerFiles.lidRatio,
+      low: layerFiles.low,
+      atlas: layerFiles.atlas.file,
+      // 閉じた目の画像が無い絵は low を代わりに渡す（移す量 0 で読まれない）。
+      // 同じ画像を 2 回読み・展開して GPU へ送らないように、テクスチャを使い回す
+      ...(layerFiles.lidClosed ? { lidClosed: layerFiles.lidClosed } : {}),
+    },
+    (textures) => {
+      for (const texture of Array.isArray(textures) ? textures : [textures])
+        prepareLayerTexture(texture);
+    },
+  ) as Record<string, Texture>;
+  const lidProfile = useMemo(
+    () => createLidProfileTexture(painting),
+    [painting],
+  );
+  useEffect(() => () => lidProfile.dispose(), [lidProfile]);
+  // 目ごとの、閉じきるまでに上まぶたを下ろす量 px
+  const maxDrops = useMemo(
+    () => painting.eyes.map((eye) => maxLidDrop(eye, painting.eyeRegion.width)),
+    [painting],
+  );
+
+  const surface = useMemo(
+    () =>
+      createEyePainting(
+        baseMap,
+        {
+          under: layerMaps.under,
+          ratio: layerMaps.ratio,
+          strong: layerMaps.strong,
+          scratch: layerMaps.scratch,
+          lidRatio: layerMaps.lidRatio,
+          low: layerMaps.low,
+          atlas: layerMaps.atlas,
+          lidClosed: layerMaps.lidClosed ?? layerMaps.low,
+          lidProfile,
+        },
+        painting,
+      ),
+    [baseMap, layerMaps, lidProfile, painting],
+  );
+
+  const finish = usePaintingFinish(painting, frameLip);
 
   const settings = useControls("視線（段階 4）", {
     k: {
@@ -286,7 +369,23 @@ export default function Painting({
   const lastDebugWrite = useRef(0);
 
   const gaze = useMemo(() => new GazeEngine(), []);
+  // 目ごとの横の動きの倍率（gazeForeshorten）。いちばん広く開いた目を 1 とした、目の開きの横幅の比
+  const foreshorten = useMemo(() => {
+    if (!painting.gazeForeshorten) return painting.eyes.map(() => 1);
+    const widest = Math.max(...painting.eyes.map((e) => e.opening.radiusX));
+    return painting.eyes.map((e) => e.opening.radiusX / widest);
+  }, [painting]);
+  // 倍率 k: ?gazeK= → 絵ごとの値 → leva（既定 2.5）の順
+  const gazeK = useMemo(
+    () => readParams().gazeK ?? painting.gazeK ?? null,
+    [painting.gazeK],
+  );
+  // 正面を見るときの、両目に共通の虹彩のずれ（restOffsetPx）。目ごとに目の開いた範囲の中心へ寄せると、
+  // 描かれた両目の関係（虹彩の間隔・高さの差）が崩れ、目が離れて見えたり左右の高さがずれたりする（kiritan）
+  const restShift = painting.restOffsetPx ?? { x: 0, y: 0 };
   const scratch = useRef(new Vector3());
+  // 絵の板。壁に掛けた作品（耳飾りの少女）は親の座標系が動いているので、目の位置は板の世界座標で写す
+  const mesh = useRef<Mesh>(null);
 
   // 絵の上の目の位置（絵の中心を原点とした cm）
   const eyesOnPainting = useMemo(() => {
@@ -305,11 +404,14 @@ export default function Painting({
 
   useFrame(({ camera, size, clock }, delta) => {
     const viewer = useViewerStore.getState();
+    const toWorld = mesh.current?.matrixWorld;
     const cmPerCssPx = viewer.assumptions?.cmPerCssPx ?? 0.025;
 
     // 絵の目が、実際の画面のどこに映っているか（画面の中心を原点とした cm）
     const eyesOnScreen: Vec3[] = eyesOnPainting.map((eye) => {
-      const ndc = scratch.current.copy(eye).project(camera);
+      const world = scratch.current.copy(eye);
+      if (toWorld) world.applyMatrix4(toWorld);
+      const ndc = world.project(camera);
       return {
         x: ((ndc.x * size.width) / 2) * cmPerCssPx,
         y: ((ndc.y * size.height) / 2) * cmPerCssPx,
@@ -319,7 +421,9 @@ export default function Painting({
 
     if (stopId && tourRuntime.stopIds.length > 0) {
       const index = tourRuntime.stopIds.indexOf(stopId);
-      const ndc = scratch.current.copy(eyesOnPainting[0]).project(camera);
+      const world = scratch.current.copy(eyesOnPainting[0]);
+      if (toWorld) world.applyMatrix4(toWorld);
+      const ndc = world.project(camera);
       const inView =
         ndc.z < 1 && Math.abs(ndc.x) < 1.05 && Math.abs(ndc.y) < 1.05;
       if (tourRuntime.approaching === index) awake.current.on = true;
@@ -329,22 +433,62 @@ export default function Painting({
     a.weight = a.on ? Math.min(1, a.weight + Math.min(delta, 0.1) / 0.25) : 0;
 
     const output = gaze.update(clock.elapsedTime, viewer, eyesOnScreen, {
-      k: settings.k,
+      k: gazeK ?? settings.k,
       faceScan: settings.faceScan,
       blink: settings.blink,
-      eyeRadiusPx: EYEBALL_RADIUS_CM * painting.pxPerCm,
+      eyeRadiusPx:
+        painting.eyeballRadiusPx ?? EYEBALL_RADIUS_CM * painting.pxPerCm,
       tuning,
     });
 
-    // 上限をかける: 虹彩の中心が、動ける範囲に収まるように（ずれは描かれた位置から測る）
-    const applied = output.offsets.map((offset, i) => {
+    // 上限をかける: 虹彩の中心が、動ける範囲に収まるように（ずれは描かれた位置から測る）。
+    // 目ごとに別々に頭打ちにすると、両目の向きが食い違い、焦点がこちらに合っていないように見える
+    // （耳飾りの少女の左の目は左へ 62px、右の目は 119px で止まる）。両目を同じ割合で弱め、端の手前でなめらかに頭打ちにする
+    const wanted = output.offsets.map((offset, i) => ({
+      x: offset.x * a.weight * foreshorten[i],
+      y: offset.y * a.weight,
+    }));
+    // 視線の基準の位置（restOffsetPx）。ずれ（虹彩の層を動かす量）は、いつも描かれた位置から測る
+    const restOf = (i: number) => {
+      const { iris } = painting.eyes[i];
+      return { x: iris.x + restShift.x, y: iris.y + restShift.y };
+    };
+    const shared = (axis: "x" | "y") => {
+      // 目ごとの「その向きに動ける量」に対する、求めるずれの割合の最大
+      let ratio = 0;
+      wanted.forEach((w, i) => {
+        const { opening } = painting.eyes[i];
+        const rest = restOf(i);
+        const v = w[axis];
+        if (v === 0) return;
+        let room: number;
+        if (axis === "x") {
+          const range = horizontalRange(painting.eyes[i], settings.rangeScale);
+          room = v < 0 ? rest.x - range.minX : range.maxX - rest.x;
+        } else {
+          room =
+            v < 0
+              ? rest.y - (opening.y - settings.rangeY)
+              : opening.y + settings.rangeY - rest.y;
+        }
+        ratio = Math.max(ratio, Math.abs(v) / Math.max(room, 1));
+      });
+      return softLimitScale(ratio);
+    };
+    const scaleX = shared("x");
+    const scaleY = shared("y");
+    const applied = output.offsets.map((_, i) => {
       const { iris, opening } = painting.eyes[i];
       const range = horizontalRange(painting.eyes[i], settings.rangeScale);
-      let targetX = iris.x + offset.x * a.weight;
-      let targetY = iris.y + offset.y * a.weight;
+      const rest = restOf(i);
+      let targetX = rest.x + wanted[i].x * scaleX;
+      let targetY = rest.y + wanted[i].y * scaleY;
       if (fixedGaze === "painted") {
         targetX = iris.x;
         targetY = iris.y;
+      } else if (fixedGaze === "rest") {
+        targetX = rest.x;
+        targetY = rest.y;
       } else if (fixedGaze) {
         // -1〜1 を、範囲の端から端に読み替える
         targetX =
@@ -389,30 +533,17 @@ export default function Painting({
   });
 
   const { width, height } = painting.physicalSizeCm;
-  // ニスの照り返しと、材質の中のスポットライト（拡散だけ。ニスの艶は本物の灯のときだけ）
+  // ニスの照り返しと、材質の中のスポットライト
   const emissive = useMemo(
-    () =>
-      spot
-        ? finish.sheenNode.add(
-            litSurface({
-              irradiance: spotIrradiance(spot, normalWorld),
-              lightDir: spotDirection(spot),
-              albedo: surface.colorNode.mul(finish.lipShade),
-              roughness: finish.roughnessNode,
-              normal: normalWorld,
-            }),
-          )
-        : finish.sheenNode,
+    () => paintingEmissive(spot, finish, surface.colorNode),
     [spot, finish, surface],
   );
 
   return (
     // 光を受ける絵。絵の具の層の上に、透明なニスの層（クリアコート）を重ねる
-    <mesh receiveShadow>
+    <mesh ref={mesh} receiveShadow>
       <planeGeometry args={[width, height]} />
       <meshPhysicalNodeMaterial
-        // ニスの環境は後から届く。ノードを差し替えても材質は作り直されないので、届いたら材質ごと作り直す
-        key={varnishEnvironment?.uuid ?? "no-varnish-environment"}
         colorNode={surface.colorNode.mul(finish.lipShade)}
         normalNode={finish.normalNode}
         roughnessNode={finish.roughnessNode}

@@ -29,6 +29,8 @@ IMAGES = [
     ("models/green-man/textures/rail_ao.jpg", "models/green-man/textures/rail_ao.webp", 90),
     ("models/green-man/textures/rail_normal.png", "models/green-man/textures/rail_normal.webp", 95),
     ("paintings/mona-lisa/craquelure-normal.png", "paintings/mona-lisa/craquelure-normal.webp", 95),
+    ("paintings/girl-with-a-pearl-earring/craquelure-normal.png", "paintings/girl-with-a-pearl-earring/craquelure-normal.webp", 95),
+    ("paintings/kiritan/craquelure-normal.png", "paintings/kiritan/craquelure-normal.webp", 95),
     # 壁紙の柄は R = 柄の形、G = 刷りの濃淡のデータなので、ロスレスにする
     ("textures/wallpaper/damask-tile.png", "textures/wallpaper/damask-tile.webp", None),
     ("textures/wallpaper/damask-normal.png", "textures/wallpaper/damask-normal.webp", None),

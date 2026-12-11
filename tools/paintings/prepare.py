@@ -64,6 +64,9 @@ def main(config_path: str) -> None:
         },
         # 元画像（と目元の画像）の 1cm あたりの px
         "pxPerCm": round(src_h / height_cm, 3),
+        # 視線の動かし方の絵ごとの値（gazeK: 虹彩を見る人の方へ動かす倍率、gazeForeshorten: 奥の目の横の動きを縮める、
+        # restOffsetPx: 視線の基準の位置、eyeballRadiusPx: 眼球の半径）
+        **{k: config[k] for k in ("gazeK", "gazeForeshorten", "restOffsetPx", "eyeballRadiusPx") if k in config},
         "eyes": eyes,
         "base": {
             "file": f"/paintings/{painting_id}/base.webp",

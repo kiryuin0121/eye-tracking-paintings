@@ -18,6 +18,8 @@ OUT_PAINTINGS = ROOT / "public" / "paintings" / "gallery"
 # 止まって鑑賞する枠に掛ける画像は、近くで見るので解像度を高くする
 LARGE = {"girl-with-a-pearl-earring": 2048}
 DEFAULT_LONG_SIDE = 1024
+# ダミーの置き場所の外にある元画像（止まる枠の作品）。kiritan はユーザーの自作（1264px。拡大はしない）
+EXTRA_SOURCES = {"kiritan": ROOT / "assets-src" / "textures" / "kiritan.png"}
 
 
 def fit_long_side(image: Image.Image, long_side: int) -> Image.Image:
@@ -30,10 +32,11 @@ def fit_long_side(image: Image.Image, long_side: int) -> Image.Image:
 
 def main() -> None:
     OUT_PAINTINGS.mkdir(parents=True, exist_ok=True)
-    for source in sorted(DUMMIES.glob("*.jpg")):
+    sources = {p.stem: p for p in sorted(DUMMIES.glob("*.jpg"))} | EXTRA_SOURCES
+    for stem, source in sources.items():
         image = Image.open(source).convert("RGB")
-        image = fit_long_side(image, LARGE.get(source.stem, DEFAULT_LONG_SIDE))
-        target = OUT_PAINTINGS / f"{source.stem}.webp"
+        image = fit_long_side(image, LARGE.get(stem, DEFAULT_LONG_SIDE if stem not in EXTRA_SOURCES else 2048))
+        target = OUT_PAINTINGS / f"{stem}.webp"
         image.save(target, "WEBP", quality=88, method=6)
         print(f"{target.relative_to(ROOT)} {image.size} {target.stat().st_size // 1024}KB")
 
