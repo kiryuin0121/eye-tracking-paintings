@@ -44,7 +44,7 @@ export default function PerfHud() {
     return () => window.clearInterval(timer);
   }, []);
   return (
-    <div className="pointer-events-none fixed top-1 right-2 z-50 rounded bg-black/60 px-2 py-1 font-mono text-xs text-white">
+    <div className="pointer-events-none fixed top-14 right-2 z-50 rounded lg:top-1 bg-black/60 px-2 py-1 font-mono text-xs text-white">
       <div>{text}</div>
       <div>{load}</div>
     </div>

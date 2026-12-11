@@ -33,6 +33,7 @@ import {
 } from "@/lib/galleryRoom";
 import type { GalleryVariant } from "@/lib/galleryVariants";
 import { buildProfileRun } from "@/lib/moulding";
+import { type Painting as PaintingData, paintings } from "@/lib/paintings";
 import {
   FRAME_HANG_GAP_CM,
   type MonaLisaFrame,
@@ -372,6 +373,12 @@ function RoomWall({
   );
 }
 
+// 目元の層がある作品（モナリザ以外。モナリザは Scene が置く）
+function eyePaintingFor(id: string): PaintingData | null {
+  if (id === "mona-lisa") return null;
+  return paintings.find((p) => p.id === id && p.eyeLayers) ?? null;
+}
+
 // 目が動く作品の場所: 台座と、掛けた絵（モナリザの額縁と絵は Scene が置く）。
 // 照らす光は、本物のスポットライト（TourSpotLight、作品の間を移る 1 灯）と、材質の中で計算する同じ光の和
 function StopBay({
@@ -441,6 +448,7 @@ function StopBay({
           rail={placed.rail}
           castShadow
           deferImage={deferImage}
+          eyePainting={eyePaintingFor(placed.hanging.id)}
         />
       )}
     </WallMounted>

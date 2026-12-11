@@ -1,0 +1,159 @@
+{
+  "id": "girl-with-a-pearl-earring",
+  "title": "真珠の耳飾りの少女",
+  "artist": "ヨハネス・フェルメール",
+  "source": {
+    "url": "https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg",
+    "license": "Public domain"
+  },
+  "physicalSizeCm": {
+    "width": 37.57,
+    "height": 44.5
+  },
+  "pxPerCm": 163.483,
+  "gazeK": 1,
+  "eyeballRadiusPx": 150,
+  "eyes": [
+    {
+      "side": "imageLeft",
+      "iris": {
+        "x": 243,
+        "y": 166,
+        "radius": 82
+      },
+      "opening": {
+        "x": 208,
+        "y": 175,
+        "radiusX": 130,
+        "radiusY": 70
+      },
+      "lids": {
+        "corners": [[78, 175], [337, 227]],
+        "upper": [[112, 58], [352, 88]],
+        "lower": [[120, 250], [260, 265]],
+        "closed": [[120, 252], [260, 267]]
+      },
+      "highlight": {
+        "x": 205,
+        "y": 142,
+        "radius": 16
+      },
+      "irisLayer": {
+        "x": 147,
+        "y": 70,
+        "size": 193,
+        "shape": [96.0, 96.0, 77.0],
+        "atlas": [2, 2]
+      },
+      "safeRange": {
+        "minX": 178,
+        "maxX": 249
+      },
+      "correctionLayer": {
+        "x": 147,
+        "y": 70,
+        "size": 193,
+        "atlas": [242, 2]
+      },
+      "highlightLayer": {
+        "x": 184,
+        "y": 121,
+        "size": 43,
+        "atlas": [197, 2]
+      }
+    },
+    {
+      "side": "imageRight",
+      "iris": {
+        "x": 957,
+        "y": 308,
+        "radius": 85
+      },
+      "opening": {
+        "x": 878,
+        "y": 305,
+        "radiusX": 182,
+        "radiusY": 80
+      },
+      "lids": {
+        "corners": [[695, 290], [1058, 348]],
+        "upper": [[740, 190], [1045, 185]],
+        "lower": [[770, 350], [990, 440]],
+        "closed": [[770, 352], [990, 442]]
+      },
+      "highlight": {
+        "x": 886,
+        "y": 269,
+        "radius": 15
+      },
+      "irisLayer": {
+        "x": 858,
+        "y": 209,
+        "size": 199,
+        "shape": [99.0, 99.0, 85.0],
+        "atlas": [437, 2]
+      },
+      "safeRange": {
+        "minX": 831,
+        "maxX": 959
+      },
+      "correctionLayer": {
+        "x": 858,
+        "y": 209,
+        "size": 199,
+        "atlas": [681, 2]
+      },
+      "highlightLayer": {
+        "x": 866,
+        "y": 249,
+        "size": 41,
+        "atlas": [638, 2]
+      }
+    }
+  ],
+  "base": {
+    "file": "/paintings/girl-with-a-pearl-earring/base.webp",
+    "width": 1729,
+    "height": 2048
+  },
+  "eyeRegion": {
+    "file": "/paintings/girl-with-a-pearl-earring/eyes.webp",
+    "width": 1200,
+    "height": 640,
+    "rect": {
+      "x": 0.30934549006838163,
+      "y": 0.3518900343642612,
+      "width": 0.19537609899055683,
+      "height": 0.0879725085910653
+    }
+  },
+  "eyeLayers": {
+    "under": "/paintings/girl-with-a-pearl-earring/eye-layers/under.webp",
+    "ratio": "/paintings/girl-with-a-pearl-earring/eye-layers/ratio.webp",
+    "strong": "/paintings/girl-with-a-pearl-earring/eye-layers/strong.webp",
+    "lidRatio": "/paintings/girl-with-a-pearl-earring/eye-layers/lid-ratio.webp",
+    "scratch": "/paintings/girl-with-a-pearl-earring/eye-layers/scratch.webp",
+    "lidRoundShade": 0.08,
+    "highlightFollow": 0.55,
+    "irisEdgePx": 8,
+    "irisShapeBlendPx": 6.0,
+    "correctionLidFade": 0.25,
+    "lidRatioDamp": 0,
+    "lidClosed": "/paintings/girl-with-a-pearl-earring/eye-layers/lid-closed.webp",
+    "lidClosedAmount": 1,
+    "lidShadeLayer": 1,
+    "visibleSlopeAware": 1,
+    "low": "/paintings/girl-with-a-pearl-earring/eye-layers/low.webp",
+    "lidBandPx": 8,
+    "lidSkinPx": 40,
+    "lidEdgeInsetPx": 2.0,
+    "lidEdgeSoftPx": 8.0,
+    "visibleSoftTopPx": 6,
+    "visibleSoftBottomPx": 10,
+    "atlas": {
+      "file": "/paintings/girl-with-a-pearl-earring/eye-layers/atlas.webp",
+      "width": 882,
+      "height": 203
+    }
+  }
+}

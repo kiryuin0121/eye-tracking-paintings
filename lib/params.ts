@@ -8,7 +8,8 @@ export type CameraOrbit = {
 };
 
 // 視線の固定（?gaze=x,y）。x, y は -1〜1 で、動ける範囲の端から端。?gaze=painted は描かれた位置
-export type FixedGaze = { x: number; y: number } | "painted";
+// "rest" は視線の基準の位置（restOffsetPx。見ている人が正面にいるときの位置）
+export type FixedGaze = { x: number; y: number } | "painted" | "rest";
 
 // URL の引数で表示の状態を固定する。見た目の批評で、毎回同じ画面を撮るために使う
 // 段階が進むたびに、見ている人の位置（viewer）や視線（gaze）などを足していく
@@ -23,6 +24,8 @@ export type Params = {
   lid: number | null;
   // 視線を固定する（?gaze=-1,0 で左の端、?gaze=painted で描かれた位置）。まばたきも止める
   gaze: FixedGaze | null;
+  // 虹彩を見る人の方へ動かす倍率 k を上書きする（?gazeK=0.5。比べて決めるための確認用、段階 9）
+  gazeK: number | null;
   // 空間の案（?gallery=a）
   gallery: string | null;
   // カメラを引いて、台座と壁紙まで見せる（?wide）。参考画像との比較用
@@ -78,6 +81,7 @@ function readGaze(query: URLSearchParams): FixedGaze | null {
   const raw = query.get("gaze");
   if (!raw) return null;
   if (raw === "painted") return "painted";
+  if (raw === "rest") return "rest";
   const [x, y] = raw.split(",").map(Number);
   if (!Number.isFinite(x)) return null;
   return { x, y: Number.isFinite(y) ? y : 0 };
@@ -98,6 +102,7 @@ export function readParams(): Params {
     debug: query.has("debug"),
     lid: readNumber(query, "lid"),
     gaze: readGaze(query),
+    gazeK: readNumber(query, "gazeK"),
     gallery: query.get("gallery"),
     wide: query.has("wide"),
     cam: readOrbit(query),

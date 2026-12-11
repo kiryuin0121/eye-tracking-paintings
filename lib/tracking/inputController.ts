@@ -1,3 +1,4 @@
+import { diag } from "@/lib/diag";
 import { useViewerStore } from "@/stores/viewer";
 import { FaceTracker } from "./faceTracker";
 import { defaultAssumptions } from "./units";
@@ -63,6 +64,9 @@ async function fakeCameraSource(): Promise<HTMLCanvasElement | null> {
 // カメラで鑑賞する。使えなければマウス・タッチに切り替える
 export async function startCameraInput() {
   const set = useViewerStore.getState().set;
+  diag(
+    `カメラの開始: video ${video ? "あり" : "無し"}、tracker ${tracker ? "動作中" : "無し"}`,
+  );
   if (!video) return;
   if (tracker) return;
   set({ starting: true, message: null });
@@ -95,7 +99,9 @@ export async function startCameraInput() {
     await next.start();
     tracker = next;
     set({ source: "camera", starting: false });
+    diag("カメラの開始: 完了");
   } catch (error) {
+    diag(`カメラの開始: 失敗 ${(error as Error).message}`);
     next.stop();
     set({
       source: "mouse",

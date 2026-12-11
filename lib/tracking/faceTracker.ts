@@ -1,3 +1,4 @@
+import { diag } from "@/lib/diag";
 import type { Vec3 } from "@/stores/viewer";
 import { OneEuroFilter } from "./oneEuroFilter";
 import { type DisplayAssumptions, IRIS_DIAMETER_CM } from "./units";
@@ -142,11 +143,14 @@ export class FaceTracker {
     private fakeSource: HTMLCanvasElement | null = null,
   ) {}
 
+  private firstResultLogged = false;
+
   async start() {
     this.rate = window.matchMedia("(pointer: coarse)").matches
       ? RATE_LOW
       : RATE_HIGH;
     trackerStats.rate = this.rate;
+    diag("推論: Worker を作る");
     const worker = new Worker(new URL("./faceWorker.ts", import.meta.url), {
       type: "module",
     });
@@ -171,9 +175,11 @@ export class FaceTracker {
           : "CPU",
       });
     });
+    diag(`推論: Worker の準備完了（${trackerStats.delegate}）`);
     worker.onmessage = (event) => this.receive(event.data);
 
     if (!this.fakeSource) {
+      diag("カメラ: 許可を求める（getUserMedia）");
       this.stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: "user",
@@ -182,10 +188,12 @@ export class FaceTracker {
         },
         audio: false,
       });
+      diag("カメラ: 許可された");
       this.video.srcObject = this.stream;
       this.video.muted = true;
       this.video.playsInline = true;
       await this.video.play();
+      diag("カメラ: 映像の再生を始めた");
     }
 
     this.running = true;
@@ -274,6 +282,12 @@ export class FaceTracker {
   }) {
     if (data.type !== "result") return;
     this.busy = false;
+    if (!this.firstResultLogged) {
+      this.firstResultLogged = true;
+      diag(
+        `推論: 最初の結果（顔 ${data.points ? "あり" : "無し"}、${Math.round(data.inferMs)}ms）`,
+      );
+    }
     const t = performance.now();
     trackerStats.inferMs += (data.inferMs - trackerStats.inferMs) * 0.2;
     trackerStats.latencyMs += (t - this.sentAt - trackerStats.latencyMs) * 0.2;

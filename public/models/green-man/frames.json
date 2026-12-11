@@ -45,20 +45,20 @@
       "id": "kiritan",
       "file": "/models/green-man/frame-kiritan.glb",
       "outerCm": {
-        "width": 63.437442779541016,
-        "height": 78.43744659423828
+        "width": 89.4666519165039,
+        "height": 89.4666519165039
       },
       "sightCm": {
-        "width": 37.4,
-        "height": 52.4
+        "width": 56.4,
+        "height": 56.4
       },
       "lipHeightCm": 1.5699999999999998,
-      "backZ": -1.8384970426559448,
-      "frontZ": 2.0999999046325684,
-      "triangles": 187328,
+      "backZ": -2.3746588230133057,
+      "frontZ": 2.265892744064331,
+      "triangles": 179316,
       "stretch": {
-        "horizontal": -0.0722610722610723,
-        "vertical": 0.2773892773892774
+        "horizontal": 0.0010214504596527457,
+        "vertical": 0.0010214504596527457
       }
     }
   ],

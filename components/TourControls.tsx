@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { diag } from "@/lib/diag";
 import { useTourStore } from "@/lib/tour/runtime";
 import { useExhibitStore } from "@/stores/exhibit";
 
@@ -29,6 +30,9 @@ export default function TourControls({
   const requestTour = useTourStore((state) => state.request);
   const request = useCallback(
     (direction: 1 | -1) => {
+      diag(
+        `次へ・戻るの操作 ${direction}${enabled ? "" : "（入場前なので受けない）"}`,
+      );
       if (enabled) requestTour(direction);
     },
     [enabled, requestTour],

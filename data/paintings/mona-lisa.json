@@ -32,10 +32,10 @@
         "closed": [[230, 302], [380, 317]]
       },
       "irisLayer": {
-        "file": "/paintings/mona-lisa/eye-layers/iris-imageLeft.webp",
         "x": 238,
         "y": 148,
-        "size": 185
+        "size": 185,
+        "atlas": [2, 2]
       },
       "safeRange": {
         "minX": 274,
@@ -62,10 +62,10 @@
         "closed": [[970, 307], [1160, 312]]
       },
       "irisLayer": {
-        "file": "/paintings/mona-lisa/eye-layers/iris-imageRight.webp",
         "x": 988,
         "y": 146,
-        "size": 185
+        "size": 185,
+        "atlas": [189, 2]
       },
       "safeRange": {
         "minX": 1005,
@@ -96,12 +96,22 @@
     "lidRatio": "/paintings/mona-lisa/eye-layers/lid-ratio.webp",
     "scratch": "/paintings/mona-lisa/eye-layers/scratch.webp",
     "lidRoundShade": 0.22,
+    "highlightFollow": 0.55,
+    "irisEdgePx": 14,
+    "irisShapeBlendPx": 6.0,
+    "correctionLidFade": 0.25,
+    "lidRatioDamp": 1,
     "low": "/paintings/mona-lisa/eye-layers/low.webp",
     "lidBandPx": 26,
     "lidSkinPx": 24,
     "lidEdgeInsetPx": 2.0,
     "lidEdgeSoftPx": 8.0,
     "visibleSoftTopPx": 6,
-    "visibleSoftBottomPx": 10
+    "visibleSoftBottomPx": 10,
+    "atlas": {
+      "file": "/paintings/mona-lisa/eye-layers/atlas.webp",
+      "width": 376,
+      "height": 189
+    }
   }
 }

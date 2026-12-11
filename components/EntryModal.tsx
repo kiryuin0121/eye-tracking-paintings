@@ -1,5 +1,6 @@
 "use client";
 
+import { diag } from "@/lib/diag";
 import {
   startCameraInput,
   startPointerInput,
@@ -25,6 +26,7 @@ export default function EntryModal() {
           type="button"
           className="cursor-pointer border border-white/50 px-4 py-3 text-left"
           onClick={() => {
+            diag("モーダル: カメラで鑑賞する");
             enter();
             void startCameraInput();
           }}
@@ -38,6 +40,7 @@ export default function EntryModal() {
           type="button"
           className="cursor-pointer border border-white/50 px-4 py-3 text-left"
           onClick={() => {
+            diag("モーダル: マウス・タッチで鑑賞する");
             enter();
             startPointerInput();
           }}

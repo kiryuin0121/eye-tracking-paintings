@@ -1,3 +1,5 @@
+import pearlEarring from "@/data/paintings/girl-with-a-pearl-earring.json";
+import kiritan from "@/data/paintings/kiritan.json";
 import monaLisa from "@/data/paintings/mona-lisa.json";
 
 // 画像の左上を原点とした 0〜1 の範囲
@@ -23,8 +25,21 @@ export type EyeGeometry = {
     lower: Point[];
     closed: Point[];
   };
-  // 動く虹彩の層（tools/paintings/eye_layers.py）。x, y は目元の画像での左上の位置、size は一辺の px
-  irisLayer?: { file: string; x: number; y: number; size: number };
+  // 動く虹彩の層（tools/paintings/eye_layers.py）。x, y は目元の画像での左上の位置、size は一辺の px。
+  // 画像は虹彩・ハイライトをまとめた 1 枚（eyeLayers.atlas）で、atlas はその中の左上の位置 px。
+  // shape は層の中での虹彩の中心と半径 [x, y, 半径]。あれば、層の不透明度は描かれた位置の形（元の絵から逆算）で、
+  // 動くにつれて丸い形へ移す（eyeLayers.irisShapeBlendPx）
+  irisLayer?: {
+    x: number;
+    y: number;
+    size: number;
+    atlas: number[];
+    shape?: number[];
+  };
+  // 瞳のハイライト（角膜に映った光）の層。虹彩のずれの eyeLayers.highlightFollow 倍だけ動く
+  highlightLayer?: { x: number; y: number; size: number; atlas: number[] };
+  // 描かれた位置の補正の比（元の絵 ÷ 合成）。虹彩の層と同じ位置・大きさ
+  correctionLayer?: { x: number; y: number; size: number; atlas: number[] };
   // 虹彩の中心を置いても形が崩れない横の範囲（目元の画像の px）。段階 4 で可動範囲を決める目安
   safeRange?: { minX: number; maxX: number };
 };
@@ -55,6 +70,30 @@ export type EyeLayers = {
   scratch: string;
   visibleSoftTopPx: number;
   visibleSoftBottomPx: number;
+  // ハイライトが虹彩のずれの何倍動くか（角膜の丸みの中心が眼球の回る中心に近いので 1 より小さい）
+  highlightFollow?: number;
+  // 丸い虹彩の不透明度の縁の幅 px と、描かれた形から丸い形へ移し終えるずれ px（tools/paintings/eye_layers.py）
+  irisEdgePx?: number;
+  irisShapeBlendPx?: number;
+  // 描かれた位置の補正を、まぶたを閉じ始めたら消す速さ
+  correctionLidFade?: number;
+  // 閉じきったまぶたの画像と、そこへ移す量（0 = 使わない。モナリザ）
+  lidClosed?: string;
+  lidClosedAmount?: number;
+  // 閉じた目の画像が、まぶたのひびと粒まで持っているか（1 = 持つ。kiritan）。持つときは、閉じた所でだけ
+  // 表面に固定した細かい成分（lidRatio・strong）を効かせない。元の上まぶたのまつ毛の線が、閉じた目の縁取りとして残らないように
+  lidClosedDetail?: number;
+  // まぶたを、開いた線と閉じた線の間の補間で下ろす割合（1 = 補間。kiritan）。既定の下ろし方（列ごとに開きの平方根で下ろす）は、
+  // 目頭・目尻の角が急な目で、閉じる途中の縁の両端が鉤の形に反る
+  lidCloseByLerp?: number;
+  // 上まぶたの影とまつげを固定の層（strong の G）として掛ける（1 = 掛ける。kiritan・耳飾りの少女）
+  lidShadeLayer?: number;
+  // 目の開いた範囲の縁の幅を、まぶたの線に直角な向きで測る（1 のとき）。目の端の急な線で縁が硬くならないように
+  visibleSlopeAware?: number;
+  // まぶたの上のひびを、下の暗さで弱める割合（既定 1）
+  lidRatioDamp?: number;
+  // 両目の虹彩とハイライトの層をまとめた 1 枚の画像（シェーダーが読めるテクスチャは 16 枚までなので）
+  atlas: { file: string; width: number; height: number };
 };
 
 // 1 枚の絵の設定。tools/paintings/prepare.py が data/paintings/<id>.json に書き出す
@@ -66,6 +105,18 @@ export type Painting = {
   physicalSizeCm: { width: number; height: number };
   // 元画像（と目元の画像）の 1cm あたりの px
   pxPerCm: number;
+  // 虹彩を見る人の方へ動かす倍率 k（絵ごと。無ければ段階 1 で決めた 2.5。?gazeK= で上書き）
+  gazeK?: number;
+  // 顔が横を向いた絵で、奥の目の横の動きを、目の開きの横幅の比で縮める（耳飾りの少女。2026-12-11 のユーザーの指摘
+  // 「顔面の角度的に右目が動きすぎると違和感」）。奥の目は開きが縮んで見えるので、同じ px 動かすと動きすぎて見える
+  gazeForeshorten?: boolean;
+  // 視線の基準（見ている人が正面にいるとき・安静時の虹彩の位置）の、描かれた位置からの両目に共通のずれ px。
+  // 無ければ描かれた位置（描かれた人がこちらを見ている絵）。kiritan は描かれた視線が横を向いているので、
+  // 顔の向きから求めた「まっすぐこちらを見る位置」へのずれを置く。両目を同じ量動かし、描かれた両目の関係を保つ
+  restOffsetPx?: { x: number; y: number };
+  // 眼球の半径 px（目元の画像の座標）。描かれた目の大きさ（目の開きの幅 × 0.41。人の目は開きの幅 約 29mm・眼球の半径 12mm）から決める。
+  // 無ければ 1.2cm × pxPerCm（等身大とみなす）
+  eyeballRadiusPx?: number;
   eyes: EyeGeometry[];
   base: { file: string; width: number; height: number };
   eyeRegion: {
@@ -77,8 +128,12 @@ export type Painting = {
   eyeLayers?: EyeLayers;
 };
 
-// 展示する順番。真珠の耳飾りの少女と kiritan は段階 9・10 で足す
-export const paintings: Painting[] = [monaLisa as Painting];
+// 目が動く絵
+export const paintings: Painting[] = [
+  monaLisa as Painting,
+  pearlEarring as Painting,
+  kiritan as Painting,
+];
 
 export function findPainting(id: string | null): Painting {
   return paintings.find((p) => p.id === id) ?? paintings[0];
