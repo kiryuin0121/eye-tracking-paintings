@@ -27,6 +27,7 @@
 | 床の板 Wood Floor（Dimitrios Savva） | `public/textures/floor/` | [Poly Haven](https://polyhaven.com/a/wood_floor)（明暗・導管・粗さを 1 枚にまとめ、色は持たせない。法線は 1K: `tools/paintings/prepare_floor.py`） | CC0 |
 | 壁付けのブラケット Chandelier 01（Kirill Sannikov） | `public/models/sconce/` | [Poly Haven](https://polyhaven.com/a/Chandelier_01)（腕 2 本と軸を切り出し、笠を別の材質に: `tools/lighting/build_sconce.py`） | CC0 |
 | 顔のランドマークのモデル face_landmarker.task | `public/models/face_landmarker.task` | [MediaPipe（Google）](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) | Apache License 2.0 |
+| README の見出しのアイコン（list、eye、palette、gauge、wrench、folder-tree、terminal、scale） | `docs/icons/` | [Lucide](https://lucide.dev)（lucide-static 1.90.0。線の色を金 #B8913A に変更） | ISC License |
 
 - 元画像は `assets-src/`（Git の対象外）に置き、`tools/paintings/prepare.py` で表示用の素材を作る
 - 表示用の素材は `tools/optimize_assets.py` で WebP（法線とデータはロスレス）と meshopt に軽量化する。変換前のファイルは `assets-src/optimized-originals/` に残す
