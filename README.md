@@ -9,9 +9,9 @@
 
 ![展示室の壁に掛かった 3 枚の絵と「Gazer's Museum」の文字](./docs/images/thumbnail.png)
 
-ブラウザの中の小さな展示室を歩いて、名画を 1 枚ずつ見て回る Web 作品です。モナ・リザ、真珠の耳飾りの少女、作者が作った肖像画 kiritan の 3 枚は、Web カメラで捉えた見る人の顔を目で追います。目をそらしている間も追い続けているので、視線を戻すと絵と目が合います。
+ブラウザの中の小さな展示室を歩いて、名画を 1 枚ずつ見て回る Web 作品です。モナ・リザ、真珠の耳飾りの少女、作者が作った肖像画 kiryuin0121 の 3 枚は、Web カメラを活用したモーショントラッキングにより、捉えた見る人の顔を目で追います。目をそらしている間も追い続けているので、視線を戻すと絵と目が合います。
 
-動くのは虹彩とまぶただけです。ひび割れや筆致は絵の表面に残したままなので、目元だけが CG に浮いて見えることはありません。3 枚の間の壁には、目の動かないパブリックドメインの名画が掛かっています。
+動くのは虹彩とまぶただけに留め、オリジナル本来の印象を崩しすぎないよう注意を払いました。ひび割れや筆致は絵の表面に残したままなので、目元だけが CG に浮いて見えることはありません。3 枚の間の壁には、目の動かないパブリックドメインの名画が掛かっています。
 
 - 公開サイト: https://gazers-museum.vercel.app
 - 手元で動かす場合は [実行環境と手順](#実行環境と手順) へ
@@ -102,39 +102,23 @@ PC・WebGPU・`?fakecam` で 10 秒ずつ測った値です。Worker に移す�
 
 ## 技術選定とその理由
 
-![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
-![React](https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB)
-![React Three Fiber](https://img.shields.io/badge/React_Three_Fiber-9-20232A?logo=react&logoColor=white)
-![three.js](https://img.shields.io/badge/three.js-r187-000000?logo=threedotjs&logoColor=white)
-![WebGPU](https://img.shields.io/badge/WebGPU-TSL-005A9C?logo=webgpu&logoColor=white)
-![WebGL](https://img.shields.io/badge/WebGL-2-990000?logo=webgl&logoColor=white)
-![MediaPipe](https://img.shields.io/badge/MediaPipe-Face_Landmarker-0097A7?logo=mediapipe&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
-![zustand](https://img.shields.io/badge/zustand-5-453F39)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
-![Blender](https://img.shields.io/badge/Blender-4.5-E87D0D?logo=blender&logoColor=white)
-![Bun](https://img.shields.io/badge/Bun-1.4-000000?logo=bun&logoColor=white)
-![Biome](https://img.shields.io/badge/Biome-2-60A5FA?logo=biome&logoColor=white)
-![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white)
-
 一番大きな判断は、見る人の視線ではなく顔の位置を使うことでした。絵が見つめ返すために要るのは、見る人の顔がどこにあるかです。画面のどこを見ているかまでは要りません。Web カメラで画面上の視線を推定する方法（WebGazer.js など）は、精度を出すには画面の点を見つめる校正が要ります。鑑賞の前に校正を頼むのは作品の体験に合わないので、使いませんでした。
 
-MediaPipe Face Landmarker は、この方針にちょうど合っていました。顔の 478 点に虹彩の点まで含まれていて、虹彩の直径（人ではほぼ一定の約 11.7mm）から画面までの距離が出せます。鼻の先のずれから顔の向きを、目頭と目尻の間の虹彩の位置から目の向きを出せるので、画面から目をそらしたかどうかも大まかに判定できます。推論はブラウザの中で完結し、映像を外に送らずに済みます。ただし wasm を CDN から読むので、オフラインでは動きません。
+| 技術 | 使った所 | 選んだ理由 |
+|---|---|---|
+| ![MediaPipe](https://img.shields.io/badge/MediaPipe-Face_Landmarker-0097A7?logo=mediapipe&logoColor=white) | 顔の検出 | 顔の位置に加えて、画面までのおおよその距離も校正なしで出せる。478 点に虹彩の点まで含まれ、虹彩の直径（人ではほぼ一定の約 11.7mm）から距離が分かる。鼻の先のずれと目の中の虹彩の位置から、画面から目をそらしたかも大まかに判定できる。推論はブラウザの中で終わり、映像を外に送らない |
+| ![three.js](https://img.shields.io/badge/three.js-r187-000000?logo=threedotjs&logoColor=white)<br>![WebGPU](https://img.shields.io/badge/WebGPU-TSL-005A9C?logo=webgpu&logoColor=white)<br>![WebGL](https://img.shields.io/badge/WebGL-2-990000?logo=webgl&logoColor=white) | 描画とシェーダー | 目元の合成、金箔、壁紙など、自前のシェーダーが 10 本ほどある。`WebGPURenderer` と TSL（three.js のシェーダー言語）で 1 回書けば、WebGPU の無い端末では WebGL2 で動き、WGSL と GLSL で 2 回ずつ書かずに済む |
+| ![React](https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB)<br>![React Three Fiber](https://img.shields.io/badge/React_Three_Fiber-9-20232A?logo=react&logoColor=white) | UI と 3D の場面 | 読み込み画面やボタンと同じ書き方で、壁や額縁も部品として書ける。後から読む物は別の `Suspense` に入れ、準備ができてから置くので、最初の画面の待ちに入らない |
+| ![zustand](https://img.shields.io/badge/zustand-5-453F39) | 入力、鑑賞中の作品などの状態 | 顔の位置は毎フレーム変わるので、React の state に置くと毎フレーム再描画が走る。`getState()` なら再描画なしに読める。React の外で動くトラッキングの処理からも書き込め、2D の UI と 3D の場面で同じ状態を使える |
+| ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white) | 全体 | TSL のシェーダーも TypeScript で書くので、絵ごとの設定の値がシェーダーまで型付きで渡る |
+| ![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)<br>![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white) | アプリの枠組みと公開 | 当初は写真を油絵に変換する公開サービスとして始めたので選んだ。今はサーバーの機能を使っておらず Vite でも足りるが、Vercel では push のたびにプレビューの URL ができ、スマートフォンの実機の確認にそのまま使えた |
+| ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white) | UI の見た目 | UI は読み込み画面、入場のモーダル、画面端の矢印、左下のボタンくらいしかない。CSS のファイルを別に持つほどの量がなく、その場でクラス名で書くほうが早い |
+| ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)<br>![Pillow](https://img.shields.io/badge/Pillow-3776AB)<br>![NumPy](https://img.shields.io/badge/NumPy-013243?logo=numpy&logoColor=white)<br>![SciPy](https://img.shields.io/badge/SciPy-8CAAE6?logo=scipy&logoColor=white) | 目元の層分け、壁紙の柄など素材の下ごしらえ | 白目を埋めるラプラス方程式は SciPy の疎行列の解法で解け、ぼかしや領域の切り出しも `scipy.ndimage` で済む。重いのでブラウザでは行わず、事前に 1 回だけ計算して結果を `public/` に置く |
+| ![Blender](https://img.shields.io/badge/Blender-4.5-E87D0D?logo=blender&logoColor=white) | 額縁と壁の照明器具の組み立て | 額縁は絵の大きさごとに、4 辺の複製、葉の区間の伸縮、法線と AO の焼き込みをやり直す。Blender なら Python のスクリプトで画面なしに通せるので、絵が増えても手作業を繰り返さずに済む |
+| ![Bun](https://img.shields.io/badge/Bun-1.4-000000?logo=bun&logoColor=white) | 依存の管理と実行 | インストールが速いので使っている。作品の中身に関わる理由は無い |
+| ![Biome](https://img.shields.io/badge/Biome-2-60A5FA?logo=biome&logoColor=white) | リントと整形 | Next.js 16 で `next lint` が無くなり、リンターは自分で入れる。ESLint と Prettier の 2 つを入れる代わりに、1 つで済む Biome にした |
 
-描画は three.js の `WebGPURenderer` と TSL（three.js のシェーダー言語）です。目元の合成、金箔、壁紙など、自前のシェーダーが 10 本ほどあり、WGSL と GLSL で 2 回ずつ書くのは現実的ではありませんでした。TSL なら 1 回書けば、WebGPU が使えない端末では同じシェーダーが WebGL2 で動きます。困った点もあり、材質のノードを差し替えても再コンパイルされず、材質ごと作り直す必要がありました。
-
-React と React Three Fiber を使ったのは、読み込み画面やボタンの UI と同じ書き方で、展示室の壁や額縁も部品として書けるからです。`Suspense` で待つ範囲を分けて、最初の画面に要る物と後から読む物を分けられたのも大きかったです。
-
-zustand は、入力の状態や鑑賞中の作品を、2D の UI と 3D の場面の両方から読むために使っています。見る人の顔の位置は毎フレーム変わるので、React の state に置くと毎フレーム再描画が走ります。zustand なら `getState()` で再描画なしに読めて、React の外にあるトラッキングの処理からも同じ状態を書き込めます。
-
-Next.js は、この作品が当初、写真をアップロードして油絵に変換する公開サービスとして始まったので選びました。展示作品に方針を変えた今はサーバーの機能を使っておらず、Vite でも足ります。それでも移していないのは Vercel との相性で、push するたびにプレビューの URL ができ、スマートフォンの実機の確認にそのまま使えました。
-
-UI は読み込み画面、入場のモーダル、左下のボタンくらいしかないので、CSS のファイルを分けずにその場で書ける Tailwind CSS にしました。TypeScript は、TSL のシェーダーも TypeScript で書くので、絵ごとの設定の値がシェーダーまで型付きで渡るのが助かりました。
-
-目元の層分けと額縁の組み立ては、ブラウザではなく Python（Pillow、NumPy、SciPy）と Blender で事前に行っています。白目を埋めるラプラス方程式や、100 万頂点のスキャンからの焼き込みは、一度作れば済むうえに重いからです。結果だけを `public/` に置いています。
-
-Bun は依存のインストールが速いので使っています。Biome は、ふつうは ESLint と Prettier に分かれるリントと整形が 1 つで済みます。
+MediaPipe の wasm はリポジトリに入れず CDN から読んでいるので、オフラインではカメラでの鑑賞が使えず、マウスやタッチに切り替わります。three.js の材質は、ノードを差し替えただけでは再コンパイルされず、材質を作り直して対応しました。
 
 ## コードの構成
 
