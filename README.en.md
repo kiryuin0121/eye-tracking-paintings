@@ -1,9 +1,9 @@
 <div align="center">
 <img src="./app/icon.png" alt="Gazer's Museum" width="160" />
-<h1>藝座美術館 ─ Gazer's Museum</h1>
+<h1>Geiza Bijutsukan ─ Gazer's Museum</h1>
 <p>When you gaze into a portrait, the portrait also gazes into you.</p>
 <p>kiryuin0121(2005~)</p>
-<p><a href="README.md">日本語</a> | English</p>
+<p><a href="README.md">Japanese</a> | English</p>
 </div>
 
 <hr />
@@ -31,7 +31,7 @@ It runs in desktop and mobile browsers, and falls back to WebGL2 where WebGPU is
 
 ## <img src="./docs/icons/eye.svg" width="24" height="24" alt="" /> How to view it
 
-When loading finishes, you are standing in front of the Mona Lisa. Choose 「カメラで鑑賞する」 (view with the camera) and the paintings follow your face. Without the camera, they follow your mouse or finger instead.
+When loading finishes, you are standing in front of the Mona Lisa. Choose the camera option on the first screen and the paintings follow your face. Without the camera, they follow your mouse or finger instead.
 
 - Next or previous work: the arrows at the screen edges, the ← → keys, or a quick left/right swipe on a phone
 - Look around: drag
