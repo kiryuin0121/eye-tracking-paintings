@@ -268,7 +268,7 @@ export const HANGINGS: Hanging[] = [
     centerHeight: EYE_LINE_CM,
     kind: "stop",
     // 段階 10 で目が動く作品にした（目元の層が届くまでは、この止まった画像）
-    title: "kiritan",
+    title: "kiryuin0121",
     artist: "きりゅういんしょーん",
     sizeCm: { width: 58, height: 58 },
     image: "/paintings/gallery/kiritan.webp",

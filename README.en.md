@@ -2,7 +2,7 @@
 <img src="./app/icon.png" alt="Gazer's Museum" width="160" />
 <h1>Geiza Bijutsukan ─ Gazer's Museum</h1>
 <p>When you gaze into a portrait, the portrait also gazes into you.</p>
-<p>kiryuin0121(2005~)</p>
+<p><a href="https://github.com/kiryuin0121">@kiryuin0121</a>(2005~)</p>
 <p><a href="README.md">Japanese</a> | English</p>
 </div>
 
@@ -10,7 +10,7 @@
 
 ![Three paintings on a gallery wall with the words "Gazer's Museum"](./docs/images/thumbnail.png)
 
-Gazer's Museum is a small gallery room in the browser that you walk through, looking at famous paintings one at a time. Three of them, the Mona Lisa, Girl with a Pearl Earring, and kiryuin0121 (a portrait I made, called kiritan below), use your webcam to track your face and follow it with their eyes. They keep watching while you look away, so when you look back, you meet their gaze.
+Gazer's Museum is a small gallery room in the browser that you walk through, looking at famous paintings one at a time. Three of them, the Mona Lisa, Girl with a Pearl Earring, and kiryuin0121 (a portrait I made), use your webcam to track your face and follow it with their eyes. They keep watching while you look away, so when you look back, you meet their gaze.
 
 Only the irises and eyelids move, to keep as much of the originals' character as possible. Cracks and brushwork stay fixed to the surface, which keeps the eyes from looking like CG pasted on top. The walls between the three hold other public-domain paintings whose eyes stay still.
 
@@ -62,17 +62,17 @@ The eyes and the blink rate change depending on what you are doing.
 |---|---|---|
 | Looking at it | Scan your face | 9 per minute |
 | Looking away | Keep watching. They stay 1.2–2.7 s on each eye and rarely go to the mouth | 13 per minute |
-| Out of view | Hold on the last place they saw you for 1.5 s, then return to the painted gaze at 6°/s (kiritan returns to looking straight ahead) | 17 per minute |
+| Out of view | Hold on the last place they saw you for 1.5 s, then return to the painted gaze at 6°/s (kiryuin0121 returns to looking straight ahead) | 17 per minute |
 
 The hard part was how far to move the irises. When the Mona Lisa's eyes moved by the physically correct amount (the amount that would really point them at you), they did not feel like they were following you even when you moved to the edge of the screen. It ended up at 2.5 times the physical amount.
 
-That did not carry over to the other two. The girl's face is turned to the side, and kiritan's eyes are painted looking to the side. The perceived gaze is the sum of the head direction and the iris position within the eye (the Wollaston effect), so at 2.5× the girl seemed to look past you, and kiritan went cross-eyed. Both were cut to half the physical amount. But at that setting the girl's irises moved only about 1 mm on the canvas even at the edge of the screen, and she looked like a painting that just blinks, so she is back at 1×. Both eyes share the same reference point and multiplier. With a separate reference for each eye, the two eyes looked like they were moving independently.
+That did not carry over to the other two. The girl's face is turned to the side, and kiryuin0121's eyes are painted looking to the side. The perceived gaze is the sum of the head direction and the iris position within the eye (the Wollaston effect), so at 2.5× the girl seemed to look past you, and kiryuin0121 went cross-eyed. Both were cut to half the physical amount. But at that setting the girl's irises moved only about 1 mm on the canvas even at the edge of the screen, and she looked like a painting that just blinks, so she is back at 1×. Both eyes share the same reference point and multiplier. With a separate reference for each eye, the two eyes looked like they were moving independently.
 
 ### Splitting the eye region into layers
 
 Moving only the iris pixels makes that patch look like CG. The eye-region image is split into a blurred component and a fine-detail component. Only the blurred part (white of the eye, iris, eyelids) moves. The fine detail, such as cracks and brushstrokes, stays fixed to the surface. The detail is stored as a ratio between the original and the blurred image rather than a difference, and is multiplied back in. With a difference, the cracks would fade wherever the iris moves away and brighter white shows through. With nothing moved, the composite differs from the original Mona Lisa by an average of only 0.41/255.
 
-Each painting closes its eyelids a little differently. For the Mona Lisa, interpolating between the open and closed lid lines made the lid edge go straight halfway through, and lowering every column by the same amount closed the corners first into a hook shape. Now each column drops by an amount proportional to the square root of how open that column is. For kiritan, interpolation looked more natural. For the girl and kiritan, the shadow under the upper lid and the lashes sit on a separate layer that does not move with the iris.
+Each painting closes its eyelids a little differently. For the Mona Lisa, interpolating between the open and closed lid lines made the lid edge go straight halfway through, and lowering every column by the same amount closed the corners first into a hook shape. Now each column drops by an amount proportional to the square root of how open that column is. For kiryuin0121, interpolation looked more natural. For the girl and kiryuin0121, the shadow under the upper lid and the lashes sit on a separate layer that does not move with the iris.
 
 These layers are generated from the paintings in Python (`tools/paintings/eye_layers.py`).
 
@@ -188,7 +188,7 @@ URL parameters for testing:
 | `?debug` | Shows the tuning panel (leva) and where your gaze lands on the screen |
 | `?webgl` | Renders with WebGL2 instead of WebGPU |
 | `?fakecam` | When you choose camera mode, feeds a Mona Lisa face moving left and right to the model instead of the camera |
-| `?stop=kiritan` | Starts in front of the given work (`mona-lisa`, `girl-with-a-pearl-earring`, `kiritan`) |
+| `?stop=kiritan` | Starts in front of the given work (`mona-lisa`, `girl-with-a-pearl-earring`, `kiritan`; `kiritan` is the kiryuin0121 painting) |
 | `?gaze=x,y` | Fixes the paintings' gaze (`-1` to `1`, or `painted` for the painted position) |
 
 The scripts in `tools/` build assets from source images in `assets-src/`, which is not in Git. You cannot rebuild the assets from this repository alone, but all the assets the site needs are already in `public/`.
@@ -204,4 +204,4 @@ The source code is under the [MIT License](LICENSE). The bundled assets are not 
 - Face landmark model `face_landmarker.task`: MediaPipe (Google), Apache License 2.0
 - Heading icons (`docs/icons/`): [Lucide](https://lucide.dev), ISC License
 
-The kiritan painting (in `public/paintings/kiritan/`, `public/paintings/gallery/kiritan.webp`, `app/icon.png`, `app/apple-icon.png` and `docs/images/thumbnail.png`) was made with Canva's image generation and then edited. It is included only to be shown in this work. No other use is permitted, including reposting, redistribution, modification or use for machine learning.
+The kiryuin0121 painting (in `public/paintings/kiritan/`, `public/paintings/gallery/kiritan.webp`, `app/icon.png`, `app/apple-icon.png` and `docs/images/thumbnail.png`) was made with Canva's image generation and then edited. It is included only to be shown in this work. No other use is permitted, including reposting, redistribution, modification or use for machine learning.
